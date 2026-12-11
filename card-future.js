@@ -6,6 +6,44 @@
   const EDITOR_TAG = "card-future-editor";
   const DEFAULT_COLOR = "#26d8f5";
   const DEFAULT_THRESHOLDS = [];
+  const SOUNDS = {
+    soft_chime: { label: "Мягкий колокольчик", notes: [[523, 0, 0.42, 0.12, "sine"], [784, 0.16, 0.55, 0.09, "sine"]] },
+    soft_wave: { label: "Мягкая волна", notes: [[392, 0, 0.65, 0.11, "sine", 587], [587, 0.22, 0.5, 0.06, "sine", 784]] },
+    future_ping: { label: "Футуристический сигнал", notes: [[740, 0, 0.22, 0.12, "triangle", 1100], [988, 0.24, 0.32, 0.08, "sine", 1320]] },
+    sonar: { label: "Космический сонар", notes: [[620, 0, 0.3, 0.11, "sine", 430], [620, 0.29, 0.4, 0.055, "sine", 430], [620, 0.58, 0.45, 0.025, "sine", 430]] },
+  };
+  let audioContext;
+
+  async function unlockAudio() {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (!Context) return false;
+    try {
+      audioContext ||= new Context();
+      if (audioContext.state !== "running") await audioContext.resume();
+      return audioContext.state === "running";
+    } catch (_) { return false; }
+  }
+
+  function playSound(name) {
+    if (!audioContext || audioContext.state !== "running" || !SOUNDS[name]) return false;
+    const start = audioContext.currentTime + 0.015;
+    for (const [frequency, offset, duration, volume, wave, endFrequency] of SOUNDS[name].notes) {
+      const oscillator = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      const at = start + offset;
+      oscillator.type = wave;
+      oscillator.frequency.setValueAtTime(frequency, at);
+      if (endFrequency) oscillator.frequency.exponentialRampToValueAtTime(endFrequency, at + duration);
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.exponentialRampToValueAtTime(volume, at + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + duration);
+      oscillator.connect(gain);
+      gain.connect(audioContext.destination);
+      oscillator.start(at);
+      oscillator.stop(at + duration + 0.02);
+    }
+    return true;
+  }
 
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -28,6 +66,8 @@
         color: color(threshold.color, "#ffad43"),
         alert: Boolean(threshold.alert),
         blink_value: Boolean(threshold.blink_value),
+        sound_enabled: Boolean(threshold.sound_enabled),
+        sound: SOUNDS[threshold.sound] ? threshold.sound : "soft_chime",
         message: String(threshold.message || ""),
       };
     });
@@ -78,6 +118,7 @@
     .message{display:block;max-width:100%;overflow-wrap:anywhere;color:var(--accent)}
     .alert-message{animation:message-pulse 1.4s infinite}
     .alert{animation:card-pulse 2s infinite}
+    .sound-button{display:inline-flex;align-items:center;margin-top:10px;padding:5px 9px;border:1px solid color-mix(in srgb,var(--accent) 45%,transparent);border-radius:6px;background:#072a38;color:#a8dbe6;font:600 10px var(--primary-font-family,Arial,sans-serif);letter-spacing:.4px;cursor:pointer}.sound-button:hover{background:#0b3949;color:#e6faff}.sound-button[aria-pressed=true]{color:var(--accent)}.sound-button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
     .clickable{cursor:pointer}.clickable:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
     @keyframes message-pulse{50%{opacity:.4}}
     @keyframes card-pulse{50%{box-shadow:0 0 20px color-mix(in srgb,var(--accent) 27%,transparent)}}
@@ -114,6 +155,9 @@
       this.attachShadow({ mode: "open" });
       this._config = null;
       this._hass = null;
+      this._hasSeenHass = false;
+      this._lastThresholdIndex = -1;
+      this._soundArmed = false;
     }
 
     static getStubConfig(hass, entities = [], entitiesFallback = []) {
@@ -126,11 +170,35 @@
 
     setConfig(config) {
       this._config = normalizeConfig(config);
+      this._hasSeenHass = false;
+      this._lastThresholdIndex = -1;
       this._render();
     }
 
     set hass(hass) {
       this._hass = hass;
+      if (this._config) {
+        const reading = evaluate(this._config, hass?.states?.[this._config.entity]?.state);
+        const index = reading.threshold ? this._config.thresholds.indexOf(reading.threshold) : -1;
+        if (this._hasSeenHass && index !== this._lastThresholdIndex && reading.threshold?.sound_enabled && this._soundArmed) {
+          playSound(reading.threshold.sound);
+        }
+        this._lastThresholdIndex = index;
+        this._hasSeenHass = true;
+      }
+      this._render();
+    }
+
+    async _toggleSound() {
+      if (this._soundArmed) {
+        this._soundArmed = false;
+      } else {
+        this._soundArmed = await unlockAudio();
+        if (this._soundArmed) {
+          const active = evaluate(this._config, this._hass?.states?.[this._config.entity]?.state).threshold;
+          playSound(active?.sound_enabled ? active.sound : this._config.thresholds.find((item) => item.sound_enabled)?.sound);
+        }
+      }
       this._render();
     }
 
@@ -148,12 +216,19 @@
       const status = !reading.available ? "НЕТ ДАННЫХ" : alert ? "ТРЕБУЕТ ВНИМАНИЯ" : active ? "ПОРОГ ДОСТИГНУТ" : "В НОРМЕ";
       const displayValue = reading.available ? Number.isInteger(reading.value) ? String(reading.value) : String(Math.round(reading.value * 10) / 10) : "—";
       const canOpen = Boolean(this._hass && entity);
+      const hasSound = config.thresholds.some((threshold) => threshold.sound_enabled);
       this.shadowRoot.innerHTML = `<style>${CARD_CSS}</style><ha-card class="${alert ? "alert " : ""}${canOpen ? "clickable" : ""}" style="--accent:${reading.color};--progress:${reading.percent}%;--arc-progress:${reading.percent * 2.7}deg" ${canOpen ? 'tabindex="0" role="button"' : ""} aria-label="${escapeHtml(name)}: ${escapeHtml(displayValue)} ${escapeHtml(unit)}. ${status}">
         <div class="title">${escapeHtml(name)}</div>
         <div class="main"><div class="gauge ${config.style} ${blinkValue ? "blink-value" : ""}"><div class="track"></div><div class="gauge-core"></div><div class="reading"><span class="number">${escapeHtml(displayValue)}<small>${escapeHtml(unit)}</small></span><span class="caption">ТЕКУЩЕЕ</span></div></div><div class="detail"><div class="detail-head"><strong>${reading.available ? reading.percent : "—"}<small>%</small></strong><span class="signal"><span class="signal-label">${escapeHtml(config.label || "SENSOR / LIVE")}</span><span class="live"><i></i> LIVE</span></span></div><span class="bar"><i></i></span><span class="range">${config.min} — ${config.max} ${escapeHtml(unit)}</span><div class="status-block"><span class="status"><i></i>${status}</span>
         ${message ? `<div class="message ${alert ? "alert-message" : ""}" ${alert ? 'role="alert"' : ""}>${escapeHtml(message)}</div>` : ""}
-        ${!reading.available ? `<div class="message unavailable">${entity ? "Датчик недоступен или его значение не число" : "Сущность не найдена: " + escapeHtml(config.entity)}</div>` : ""}</div></div></div><div class="bottom"></div>
+        ${!reading.available ? `<div class="message unavailable">${entity ? "Датчик недоступен или его значение не число" : "Сущность не найдена: " + escapeHtml(config.entity)}</div>` : ""}
+        ${hasSound ? `<button class="sound-button" type="button" aria-pressed="${this._soundArmed}" title="${this._soundArmed ? "Выключить звук" : "Включить звуковые оповещения"}">${this._soundArmed ? "♫ Звук включён" : "♪ Включить звук"}</button>` : ""}</div></div></div><div class="bottom"></div>
       </ha-card>`;
+      const soundButton = this.shadowRoot.querySelector(".sound-button");
+      if (soundButton) {
+        soundButton.addEventListener("click", (event) => { event.stopPropagation(); void this._toggleSound(); });
+        soundButton.addEventListener("keydown", (event) => event.stopPropagation());
+      }
       if (canOpen) {
         const card = this.shadowRoot.querySelector("ha-card");
         card.addEventListener("click", () => this._openMoreInfo());
@@ -168,6 +243,7 @@
 
   const EDITOR_CSS = `
     :host{display:block;color:var(--primary-text-color,#eaf5fb);font-family:var(--primary-font-family,Arial,sans-serif)}*{box-sizing:border-box}.editor{display:grid;gap:14px;padding:8px 0 20px}.heading{font-size:14px;font-weight:700;margin:10px 0 0}.help{margin:0;color:var(--secondary-text-color,#8da5af);font-size:12px;line-height:1.5}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.field{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:12px;font-weight:600}.field input,.field select{width:100%;height:38px;min-width:0;padding:0 10px;border:1px solid var(--divider-color,#425865);border-radius:7px;background:var(--card-background-color,#10222b);color:var(--primary-text-color,#eaf5fb);font:inherit;font-weight:400}.field input[type=color]{padding:3px;width:60px}.field input:focus,.field select:focus{outline:2px solid #26d8f5}.threshold{border:1px solid var(--divider-color,#425865);border-radius:8px;padding:12px;display:grid;gap:12px}.threshold-head{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:12px}.threshold-head button,.add{border:1px solid #268fa5;color:#18b8d4;background:transparent;border-radius:6px;padding:7px 10px;font:inherit;font-size:12px;cursor:pointer}.threshold-head button:hover,.add:hover{background:#168eab22}.check{display:flex;align-items:center;gap:8px;font-size:12px}.check input{accent-color:#20bfdc}.add{width:100%;padding:10px}.note{font-size:11px;color:var(--secondary-text-color,#8da5af)}@media(max-width:400px){.grid{grid-template-columns:1fr}}
+    .sound-choice{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}.sound-choice .field{margin:0}.sound-choice button{height:38px;padding:0 10px;border:1px solid #268fa5;border-radius:6px;background:transparent;color:#18b8d4;font:600 11px var(--primary-font-family,Arial,sans-serif);cursor:pointer}.sound-choice button:hover{background:#168eab22}.sound-choice button:focus-visible{outline:2px solid #26d8f5}@media(max-width:400px){.sound-choice{grid-template-columns:1fr}.sound-choice button{width:100%}}
   `;
 
   class CardFutureEditor extends HTMLElement {
@@ -197,7 +273,7 @@
         <div class="grid"><label class="field">Порог срабатывает<select data-field="direction"><option value="below" ${c.direction !== "above" ? "selected" : ""}>Ниже или равно</option><option value="above" ${c.direction === "above" ? "selected" : ""}>Выше или равно</option></select></label><label class="field">Стиль индикатора<select data-field="style"><option value="orbit" ${!c.style || c.style === "orbit" ? "selected" : ""}>Орбита</option><option value="ticks" ${c.style === "ticks" ? "selected" : ""}>Штрихи</option><option value="dots" ${c.style === "dots" ? "selected" : ""}>Точки</option><option value="arc" ${c.style === "arc" ? "selected" : ""}>Дуга</option><option value="radar" ${c.style === "radar" ? "selected" : ""}>Радар</option><option value="halo" ${c.style === "halo" ? "selected" : ""}>Сияние</option></select></label></div>
         ${field("Обычный цвет", "base_color", color(c.base_color), "color")}
         <p class="heading">Пороги</p><p class="help">Цвет и сообщение меняются при достижении порога. Самый строгий достигнутый порог имеет приоритет.</p>
-        ${(c.thresholds || []).map((threshold, index) => `<div class="threshold" data-index="${index}"><div class="threshold-head">Порог ${index + 1}<button type="button" data-action="remove">Удалить</button></div><div class="grid">${field("Значение", "value", threshold.value, "number", 'step="any"')}${field("Цвет", "color", color(threshold.color, "#ffad43"), "color")}</div>${field("Сообщение внутри карточки", "message", threshold.message, "text", 'maxlength="120"')}<label class="check"><input type="checkbox" data-field="alert" ${threshold.alert ? "checked" : ""}> Мигающее предупреждение</label><label class="check"><input type="checkbox" data-field="blink_value" ${threshold.blink_value ? "checked" : ""}> Мигать значению внутри круга</label></div>`).join("")}
+        ${(c.thresholds || []).map((threshold, index) => `<div class="threshold" data-index="${index}"><div class="threshold-head">Порог ${index + 1}<button type="button" data-action="remove">Удалить</button></div><div class="grid">${field("Значение", "value", threshold.value, "number", 'step="any"')}${field("Цвет", "color", color(threshold.color, "#ffad43"), "color")}</div>${field("Сообщение внутри карточки", "message", threshold.message, "text", 'maxlength="120"')}<label class="check"><input type="checkbox" data-field="alert" ${threshold.alert ? "checked" : ""}> Мигающее предупреждение</label><label class="check"><input type="checkbox" data-field="blink_value" ${threshold.blink_value ? "checked" : ""}> Мигать значению внутри круга</label><label class="check"><input type="checkbox" data-field="sound_enabled" ${threshold.sound_enabled ? "checked" : ""}> Звуковое оповещение</label><div class="sound-choice"><label class="field">Звук<select data-field="sound">${Object.entries(SOUNDS).map(([key, preset]) => `<option value="${key}" ${(threshold.sound || "soft_chime") === key ? "selected" : ""}>${preset.label}</option>`).join("")}</select></label><button type="button" data-action="preview-sound" aria-label="Прослушать выбранный звук">▶ Прослушать</button></div></div>`).join("")}
         <button type="button" class="add" data-action="add">+ Добавить порог</button><p class="note">Состояние датчика обновляется автоматически из Home Assistant.</p>
       </div>`;
       this._renderEntities();
@@ -224,7 +300,12 @@
     _click(event) {
       const button = event.target.closest("[data-action]");
       if (!button) return;
-      if (button.dataset.action === "add") this._config.thresholds.push({ value: this._config.direction === "above" ? 70 : 30, color: "#ffad43", message: "", alert: false, blink_value: false });
+      if (button.dataset.action === "preview-sound") {
+        const threshold = this._config.thresholds[Number(button.closest("[data-index]").dataset.index)];
+        void unlockAudio().then((ready) => { if (ready) playSound(SOUNDS[threshold.sound] ? threshold.sound : "soft_chime"); });
+        return;
+      }
+      if (button.dataset.action === "add") this._config.thresholds.push({ value: this._config.direction === "above" ? 70 : 30, color: "#ffad43", message: "", alert: false, blink_value: false, sound_enabled: false, sound: "soft_chime" });
       if (button.dataset.action === "remove") this._config.thresholds.splice(Number(button.closest("[data-index]").dataset.index), 1);
       this._render();
       this._emit();

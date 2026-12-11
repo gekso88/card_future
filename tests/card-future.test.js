@@ -104,3 +104,40 @@ test('visual editor saves blink_value independently for each threshold', () => {
   assert.equal(editor.lastEvent.detail.config.thresholds[1].blink_value, undefined);
   assert.equal(editor.lastEvent.detail.config.thresholds[1].alert, true);
 });
+
+test('sound plays on threshold entry, not on every state update', async () => {
+  const starts = [];
+  const audioParam = () => ({ setValueAtTime() {}, exponentialRampToValueAtTime() {} });
+  window.AudioContext = class {
+    constructor() { this.state = 'running'; this.currentTime = 0; this.destination = {}; }
+    createOscillator() { return { frequency: audioParam(), connect() {}, start: () => starts.push('start'), stop() {} }; }
+    createGain() { return { gain: audioParam(), connect() {} }; }
+  };
+  const Card = elements.get('card-future');
+  const card = new Card();
+  card.setConfig({ entity: 'sensor.one', thresholds: [{ value: 30, sound_enabled: true, sound: 'soft_chime' }] });
+  card.hass = { states: { 'sensor.one': { state: '50', attributes: {} } } };
+  assert.match(card.shadowRoot.innerHTML, /Включить звук/);
+  await card._toggleSound();
+  assert.equal(card._soundArmed, true);
+  assert.match(card.shadowRoot.innerHTML, /Звук включён/);
+  starts.length = 0;
+  card.hass = { states: { 'sensor.one': { state: '25', attributes: {} } } };
+  assert.equal(starts.length, 2);
+  card.hass = { states: { 'sensor.one': { state: '24', attributes: {} } } };
+  assert.equal(starts.length, 2);
+  card.hass = { states: { 'sensor.one': { state: '50', attributes: {} } } };
+  card.hass = { states: { 'sensor.one': { state: '29', attributes: {} } } };
+  assert.equal(starts.length, 4);
+});
+
+test('editor exposes four sound choices and stores selection per threshold', () => {
+  const Editor = elements.get('card-future-editor');
+  const editor = new Editor();
+  editor.setConfig({ entity: 'sensor.one', thresholds: [{ value: 30 }] });
+  for (const sound of ['soft_chime', 'soft_wave', 'future_ping', 'sonar']) {
+    assert.match(editor.shadowRoot.innerHTML, new RegExp(`value="${sound}"`));
+  }
+  editor._change({ target: { dataset: { field: 'sound' }, type: 'select-one', value: 'sonar', closest: () => ({ dataset: { index: '0' } }) } });
+  assert.equal(editor.lastEvent.detail.config.thresholds[0].sound, 'sonar');
+});
