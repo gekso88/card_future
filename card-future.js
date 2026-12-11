@@ -11,6 +11,11 @@
     soft_wave: { label: "Мягкая волна", notes: [[392, 0, 0.65, 0.11, "sine", 587], [587, 0.22, 0.5, 0.06, "sine", 784]] },
     future_ping: { label: "Футуристический сигнал", notes: [[740, 0, 0.22, 0.12, "triangle", 1100], [988, 0.24, 0.32, 0.08, "sine", 1320]] },
     sonar: { label: "Космический сонар", notes: [[620, 0, 0.3, 0.11, "sine", 430], [620, 0.29, 0.4, 0.055, "sine", 430], [620, 0.58, 0.45, 0.025, "sine", 430]] },
+    cosmic_siren: { label: "Мягкая космическая сирена", notes: [[440, 0, 0.34, 0.09, "sine", 660], [660, 0.34, 0.34, 0.09, "sine", 440], [440, 0.68, 0.34, 0.07, "sine", 660]] },
+    nebula_siren: { label: "Сирена туманности", notes: [[350, 0, 0.5, 0.08, "sine", 520], [520, 0.48, 0.5, 0.07, "sine", 350], [700, 0.12, 0.75, 0.025, "triangle", 520]] },
+    orbital_echo: { label: "Орбитальное эхо", notes: [[784, 0, 0.23, 0.1, "sine", 620], [784, 0.29, 0.3, 0.06, "sine", 620], [784, 0.63, 0.4, 0.03, "sine", 620]] },
+    starlight: { label: "Звёздный перелив", notes: [[523, 0, 0.43, 0.07, "sine"], [659, 0.14, 0.48, 0.07, "sine"], [988, 0.3, 0.62, 0.06, "sine"]] },
+    pulse_beacon: { label: "Космический маяк", notes: [[460, 0, 0.22, 0.09, "triangle", 580], [580, 0.31, 0.22, 0.08, "triangle", 730], [730, 0.62, 0.45, 0.06, "sine", 920]] },
   };
   let audioContext;
 
@@ -78,6 +83,7 @@
       max,
       direction: config.direction === "above" ? "above" : "below",
       style: ["orbit", "ticks", "dots", "arc", "radar", "halo"].includes(config.style) ? config.style : "orbit",
+      ring_thickness: clamp(Math.round(numberOr(config.ring_thickness, 2)), 0, 10),
       base_color: color(config.base_color),
       thresholds,
     };
@@ -130,7 +136,7 @@
     .gauge{width:188px;height:188px;overflow:visible;filter:none}
     .gauge:before{inset:0;border:0;background:repeating-conic-gradient(from -90deg,var(--accent) 0deg 2.3deg,transparent 2.3deg 12deg);-webkit-mask:radial-gradient(transparent 67%,black 68%,black 70%,transparent 71%);mask:radial-gradient(transparent 67%,black 68%,black 70%,transparent 71%);opacity:.95}
     .gauge:after{inset:20px;border:1px solid color-mix(in srgb,var(--accent) 50%,transparent);box-shadow:inset 0 0 18px #082b39,0 0 11px color-mix(in srgb,var(--accent) 20%,transparent)}
-    .track{inset:10px;background:conic-gradient(from -90deg,var(--accent) var(--progress),#173d4a var(--progress));transform:none;-webkit-mask:radial-gradient(transparent 68%,black 69%,black 73%,transparent 74%);mask:radial-gradient(transparent 68%,black 69%,black 73%,transparent 74%);filter:drop-shadow(0 0 4px var(--accent))}
+    .track{inset:10px;background:conic-gradient(from -90deg,var(--accent) var(--progress),#173d4a var(--progress));transform:none;-webkit-mask:radial-gradient(transparent var(--ring-inner),black var(--ring-inner-solid),black 73%,transparent 74%);mask:radial-gradient(transparent var(--ring-inner),black var(--ring-inner-solid),black 73%,transparent 74%);filter:drop-shadow(0 0 4px var(--accent))}.ring-zero .track{display:none}
     .gauge-core{position:absolute;inset:23px;border-radius:50%;background:radial-gradient(circle,#062633 0,#00141d 65%,#041b26 100%)}
     .reading{max-width:none}.number{font-size:48px;font-weight:500;letter-spacing:-2px}.number small{font-size:19px;letter-spacing:0}.caption{font-size:9px;letter-spacing:2px;margin-top:12px}
     .detail{align-self:stretch;justify-content:center;gap:0;padding:8px 0 0}.detail-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.detail strong{font-size:34px;line-height:1.1;letter-spacing:-1px}.detail strong small{font-size:16px;letter-spacing:0}.signal{display:flex;align-items:center;gap:10px;white-space:nowrap;font-size:11px;letter-spacing:2px;color:#65a8b9}.signal-label{padding:5px 7px;background:#032330}.live{font-size:12px;letter-spacing:1px}.live i{width:8px;height:8px;margin:0 2px 0 0}
@@ -139,7 +145,7 @@
     .gauge.ticks:before{background:repeating-conic-gradient(from -90deg,var(--accent) 0deg 2deg,transparent 2deg 7deg);-webkit-mask:radial-gradient(transparent 67%,black 68%,black 75%,transparent 76%);mask:radial-gradient(transparent 67%,black 68%,black 75%,transparent 76%)}
     .gauge.dots:before{background:repeating-conic-gradient(from -90deg,var(--accent) 0deg 3deg,transparent 3deg 10deg);-webkit-mask:radial-gradient(transparent 68%,black 69%,black 71%,transparent 72%);mask:radial-gradient(transparent 68%,black 69%,black 71%,transparent 72%)}
     .gauge.arc:before{background:conic-gradient(from -225deg,var(--accent) 0 270deg,transparent 270deg 360deg);-webkit-mask:radial-gradient(transparent 68%,black 69%,black 71%,transparent 72%);mask:radial-gradient(transparent 68%,black 69%,black 71%,transparent 72%)}
-    .gauge.arc .track{background:conic-gradient(from -225deg,var(--accent) 0 var(--arc-progress),#173d4a var(--arc-progress) 270deg,transparent 270deg);-webkit-mask:radial-gradient(transparent 68%,black 69%,black 74%,transparent 75%);mask:radial-gradient(transparent 68%,black 69%,black 74%,transparent 75%)}
+    .gauge.arc .track{background:conic-gradient(from -225deg,var(--accent) 0 var(--arc-progress),#173d4a var(--arc-progress) 270deg,transparent 270deg);-webkit-mask:radial-gradient(transparent var(--ring-inner),black var(--ring-inner-solid),black 74%,transparent 75%);mask:radial-gradient(transparent var(--ring-inner),black var(--ring-inner-solid),black 74%,transparent 75%)}
     .gauge.radar:before{background:repeating-conic-gradient(from -90deg,var(--accent) 0deg 1.5deg,transparent 1.5deg 30deg);-webkit-mask:radial-gradient(transparent 60%,black 61%,black 72%,transparent 73%);mask:radial-gradient(transparent 60%,black 61%,black 72%,transparent 73%)}
     .gauge.radar .gauge-core{background:linear-gradient(0deg,transparent 49.5%,color-mix(in srgb,var(--accent) 16%,transparent) 50%,transparent 50.5%),linear-gradient(90deg,transparent 49.5%,color-mix(in srgb,var(--accent) 16%,transparent) 50%,transparent 50.5%),radial-gradient(circle,#05212e,#00141d 72%)}
     .gauge.halo:before{background:conic-gradient(var(--accent),transparent 35%,var(--accent) 65%,transparent);-webkit-mask:radial-gradient(transparent 67%,black 68%,black 70%,transparent 71%);mask:radial-gradient(transparent 67%,black 68%,black 70%,transparent 71%)}
@@ -217,7 +223,7 @@
       const displayValue = reading.available ? Number.isInteger(reading.value) ? String(reading.value) : String(Math.round(reading.value * 10) / 10) : "—";
       const canOpen = Boolean(this._hass && entity);
       const hasSound = config.thresholds.some((threshold) => threshold.sound_enabled);
-      this.shadowRoot.innerHTML = `<style>${CARD_CSS}</style><ha-card class="${alert ? "alert " : ""}${canOpen ? "clickable" : ""}" style="--accent:${reading.color};--progress:${reading.percent}%;--arc-progress:${reading.percent * 2.7}deg" ${canOpen ? 'tabindex="0" role="button"' : ""} aria-label="${escapeHtml(name)}: ${escapeHtml(displayValue)} ${escapeHtml(unit)}. ${status}">
+      this.shadowRoot.innerHTML = `<style>${CARD_CSS}</style><ha-card class="${alert ? "alert " : ""}${canOpen ? "clickable " : ""}${config.ring_thickness === 0 ? "ring-zero" : ""}" style="--accent:${reading.color};--progress:${reading.percent}%;--arc-progress:${reading.percent * 2.7}deg;--ring-inner:${72 - config.ring_thickness * 2}%;--ring-inner-solid:${73 - config.ring_thickness * 2}%" ${canOpen ? 'tabindex="0" role="button"' : ""} aria-label="${escapeHtml(name)}: ${escapeHtml(displayValue)} ${escapeHtml(unit)}. ${status}">
         <div class="title">${escapeHtml(name)}</div>
         <div class="main"><div class="gauge ${config.style} ${blinkValue ? "blink-value" : ""}"><div class="track"></div><div class="gauge-core"></div><div class="reading"><span class="number">${escapeHtml(displayValue)}<small>${escapeHtml(unit)}</small></span><span class="caption">ТЕКУЩЕЕ</span></div></div><div class="detail"><div class="detail-head"><strong>${reading.available ? reading.percent : "—"}<small>%</small></strong><span class="signal"><span class="signal-label">${escapeHtml(config.label || "SENSOR / LIVE")}</span><span class="live"><i></i> LIVE</span></span></div><span class="bar"><i></i></span><span class="range">${config.min} — ${config.max} ${escapeHtml(unit)}</span><div class="status-block"><span class="status"><i></i>${status}</span>
         ${message ? `<div class="message ${alert ? "alert-message" : ""}" ${alert ? 'role="alert"' : ""}>${escapeHtml(message)}</div>` : ""}
@@ -244,6 +250,7 @@
   const EDITOR_CSS = `
     :host{display:block;color:var(--primary-text-color,#eaf5fb);font-family:var(--primary-font-family,Arial,sans-serif)}*{box-sizing:border-box}.editor{display:grid;gap:14px;padding:8px 0 20px}.heading{font-size:14px;font-weight:700;margin:10px 0 0}.help{margin:0;color:var(--secondary-text-color,#8da5af);font-size:12px;line-height:1.5}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.field{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:12px;font-weight:600}.field input,.field select{width:100%;height:38px;min-width:0;padding:0 10px;border:1px solid var(--divider-color,#425865);border-radius:7px;background:var(--card-background-color,#10222b);color:var(--primary-text-color,#eaf5fb);font:inherit;font-weight:400}.field input[type=color]{padding:3px;width:60px}.field input:focus,.field select:focus{outline:2px solid #26d8f5}.threshold{border:1px solid var(--divider-color,#425865);border-radius:8px;padding:12px;display:grid;gap:12px}.threshold-head{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:12px}.threshold-head button,.add{border:1px solid #268fa5;color:#18b8d4;background:transparent;border-radius:6px;padding:7px 10px;font:inherit;font-size:12px;cursor:pointer}.threshold-head button:hover,.add:hover{background:#168eab22}.check{display:flex;align-items:center;gap:8px;font-size:12px}.check input{accent-color:#20bfdc}.add{width:100%;padding:10px}.note{font-size:11px;color:var(--secondary-text-color,#8da5af)}@media(max-width:400px){.grid{grid-template-columns:1fr}}
     .sound-choice{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}.sound-choice .field{margin:0}.sound-choice button{height:38px;padding:0 10px;border:1px solid #268fa5;border-radius:6px;background:transparent;color:#18b8d4;font:600 11px var(--primary-font-family,Arial,sans-serif);cursor:pointer}.sound-choice button:hover{background:#168eab22}.sound-choice button:focus-visible{outline:2px solid #26d8f5}@media(max-width:400px){.sound-choice{grid-template-columns:1fr}.sound-choice button{width:100%}}
+    .ring-field{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px}.ring-field output{font-weight:700;color:#26d8f5}.ring-field input[type=range]{grid-column:1/-1;width:100%;height:7px;padding:0;accent-color:#26d8f5;cursor:pointer}
   `;
 
   class CardFutureEditor extends HTMLElement {
@@ -272,6 +279,7 @@
         <div class="grid">${field("Минимум", "min", c.min ?? 0, "number", 'step="any"')}${field("Максимум", "max", c.max ?? 100, "number", 'step="any"')}</div>
         <div class="grid"><label class="field">Порог срабатывает<select data-field="direction"><option value="below" ${c.direction !== "above" ? "selected" : ""}>Ниже или равно</option><option value="above" ${c.direction === "above" ? "selected" : ""}>Выше или равно</option></select></label><label class="field">Стиль индикатора<select data-field="style"><option value="orbit" ${!c.style || c.style === "orbit" ? "selected" : ""}>Орбита</option><option value="ticks" ${c.style === "ticks" ? "selected" : ""}>Штрихи</option><option value="dots" ${c.style === "dots" ? "selected" : ""}>Точки</option><option value="arc" ${c.style === "arc" ? "selected" : ""}>Дуга</option><option value="radar" ${c.style === "radar" ? "selected" : ""}>Радар</option><option value="halo" ${c.style === "halo" ? "selected" : ""}>Сияние</option></select></label></div>
         ${field("Обычный цвет", "base_color", color(c.base_color), "color")}
+        <label class="field ring-field">Толщина заполнения круга (0–10)<output data-ring-output>${c.ring_thickness ?? 2}</output><input data-field="ring_thickness" type="range" min="0" max="10" step="1" value="${escapeHtml(c.ring_thickness ?? 2)}"></label>
         <p class="heading">Пороги</p><p class="help">Цвет и сообщение меняются при достижении порога. Самый строгий достигнутый порог имеет приоритет.</p>
         ${(c.thresholds || []).map((threshold, index) => `<div class="threshold" data-index="${index}"><div class="threshold-head">Порог ${index + 1}<button type="button" data-action="remove">Удалить</button></div><div class="grid">${field("Значение", "value", threshold.value, "number", 'step="any"')}${field("Цвет", "color", color(threshold.color, "#ffad43"), "color")}</div>${field("Сообщение внутри карточки", "message", threshold.message, "text", 'maxlength="120"')}<label class="check"><input type="checkbox" data-field="alert" ${threshold.alert ? "checked" : ""}> Мигающее предупреждение</label><label class="check"><input type="checkbox" data-field="blink_value" ${threshold.blink_value ? "checked" : ""}> Мигать значению внутри круга</label><label class="check"><input type="checkbox" data-field="sound_enabled" ${threshold.sound_enabled ? "checked" : ""}> Звуковое оповещение</label><div class="sound-choice"><label class="field">Звук<select data-field="sound">${Object.entries(SOUNDS).map(([key, preset]) => `<option value="${key}" ${(threshold.sound || "soft_chime") === key ? "selected" : ""}>${preset.label}</option>`).join("")}</select></label><button type="button" data-action="preview-sound" aria-label="Прослушать выбранный звук">▶ Прослушать</button></div></div>`).join("")}
         <button type="button" class="add" data-action="add">+ Добавить порог</button><p class="note">Состояние датчика обновляется автоматически из Home Assistant.</p>
@@ -284,6 +292,12 @@
       this._listenersAttached = true;
       this.shadowRoot.addEventListener("change", (event) => this._change(event));
       this.shadowRoot.addEventListener("click", (event) => this._click(event));
+      this.shadowRoot.addEventListener("input", (event) => {
+        if (event.target.dataset.field === "ring_thickness") {
+          const output = this.shadowRoot.querySelector("[data-ring-output]");
+          if (output) output.textContent = event.target.value;
+        }
+      });
     }
 
     _change(event) {
@@ -291,7 +305,7 @@
       const key = target.dataset.field;
       if (!key) return;
       const row = target.closest("[data-index]");
-      const value = target.type === "checkbox" ? target.checked : target.type === "number" ? (target.value === "" ? "" : Number(target.value)) : target.value;
+      const value = target.type === "checkbox" ? target.checked : ["number", "range"].includes(target.type) ? (target.value === "" ? "" : Number(target.value)) : target.value;
       if (row) this._config.thresholds[Number(row.dataset.index)][key] = value;
       else this._config[key] = value;
       this._emit();

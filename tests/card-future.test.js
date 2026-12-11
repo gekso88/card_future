@@ -131,13 +131,34 @@ test('sound plays on threshold entry, not on every state update', async () => {
   assert.equal(starts.length, 4);
 });
 
-test('editor exposes four sound choices and stores selection per threshold', () => {
+test('editor exposes nine sound choices and stores selection per threshold', () => {
   const Editor = elements.get('card-future-editor');
   const editor = new Editor();
   editor.setConfig({ entity: 'sensor.one', thresholds: [{ value: 30 }] });
-  for (const sound of ['soft_chime', 'soft_wave', 'future_ping', 'sonar']) {
+  for (const sound of ['soft_chime', 'soft_wave', 'future_ping', 'sonar', 'cosmic_siren', 'nebula_siren', 'orbital_echo', 'starlight', 'pulse_beacon']) {
     assert.match(editor.shadowRoot.innerHTML, new RegExp(`value="${sound}"`));
   }
   editor._change({ target: { dataset: { field: 'sound' }, type: 'select-one', value: 'sonar', closest: () => ({ dataset: { index: '0' } }) } });
   assert.equal(editor.lastEvent.detail.config.thresholds[0].sound, 'sonar');
+});
+
+test('progress ring thickness defaults to 2 and stays within 0 to 10', () => {
+  assert.equal(normalizeConfig({ entity: 'sensor.one' }).ring_thickness, 2);
+  assert.equal(normalizeConfig({ entity: 'sensor.one', ring_thickness: -5 }).ring_thickness, 0);
+  assert.equal(normalizeConfig({ entity: 'sensor.one', ring_thickness: 15 }).ring_thickness, 10);
+  const Card = elements.get('card-future');
+  const card = new Card();
+  card.setConfig({ entity: 'sensor.one', ring_thickness: 0 });
+  assert.match(card.shadowRoot.innerHTML, /ring-zero/);
+  card.setConfig({ entity: 'sensor.one', ring_thickness: 10 });
+  assert.match(card.shadowRoot.innerHTML, /--ring-inner:52%/);
+});
+
+test('visual editor stores ring thickness as a number', () => {
+  const Editor = elements.get('card-future-editor');
+  const editor = new Editor();
+  editor.setConfig({ entity: 'sensor.one', thresholds: [] });
+  assert.match(editor.shadowRoot.innerHTML, /Толщина заполнения круга/);
+  editor._change({ target: { dataset: { field: 'ring_thickness' }, type: 'range', value: '7', closest: () => null } });
+  assert.equal(editor.lastEvent.detail.config.ring_thickness, 7);
 });
