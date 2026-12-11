@@ -13,6 +13,8 @@
 
 Marketplace сам скопирует `card-future.js` и зарегистрирует ресурс. При YAML-управлении ресурсами добавьте `/local/community/card_future/card-future.js` с типом `module` вручную.
 
+Новые версии выходят как [GitHub Releases](https://github.com/gekso88/card_future/releases). После публикации Marketplace предложит обновление установленной карточки; проверка новых версий может занять время. После обновления перезагрузите страницу Home Assistant.
+
 ## Установка вручную
 
 1. Скачайте файл [`card-future.js`](card-future.js) из репозитория и положите его в папку `<config>/www/card-future.js` вашего Home Assistant. Если папки `www` ещё не было, создайте её и один раз перезапустите Home Assistant.
@@ -56,3 +58,5 @@ thresholds:
 Исходный [index.html](index.html) остаётся отдельным браузерным макетом для просмотра оформления; в Home Assistant устанавливается только `card-future.js`.
 
 Проверка логики: `node tests/engine.test.js` и `node tests/card-future.test.js`.
+
+Для публикации следующей версии создайте и отправьте тег вида `v1.0.1`: workflow проверит код и опубликует GitHub Release с файлом `card-future.js`.
