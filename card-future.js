@@ -27,6 +27,7 @@
         value: Number(threshold.value),
         color: color(threshold.color, "#ffad43"),
         alert: Boolean(threshold.alert),
+        blink_value: Boolean(threshold.blink_value),
         message: String(threshold.message || ""),
       };
     });
@@ -36,7 +37,7 @@
       min,
       max,
       direction: config.direction === "above" ? "above" : "below",
-      style: ["orbit", "ticks", "dots"].includes(config.style) ? config.style : "orbit",
+      style: ["orbit", "ticks", "dots", "arc", "radar", "halo"].includes(config.style) ? config.style : "orbit",
       base_color: color(config.base_color),
       thresholds,
     };
@@ -58,7 +59,53 @@
   }
 
   const CARD_CSS = `
-    :host{display:block;box-sizing:border-box;container-type:inline-size}*{box-sizing:border-box}ha-card{display:block;position:relative;overflow:hidden;padding:20px;min-height:251px;color:#e8f7fc;background:linear-gradient(145deg,#0c1d27,#07121b 72%);border:1px solid #1c3d4b;border-radius:var(--ha-card-border-radius,12px);font-family:var(--primary-font-family,Arial,sans-serif);box-shadow:inset 0 0 35px #0ac2e10b}ha-card:before{content:"";position:absolute;top:0;left:0;width:85px;height:2px;background:var(--accent)}ha-card:after{content:"";position:absolute;right:0;bottom:0;width:26px;height:26px;border-right:2px solid var(--accent);border-bottom:2px solid var(--accent);opacity:.7}.top,.bottom{display:flex;align-items:center;justify-content:space-between}.top{font-size:10px;font-weight:700;letter-spacing:1.5px;color:#668b9a}.live{color:#93b7c3}.live i,.status i{display:inline-block;width:6px;height:6px;margin-right:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent);vertical-align:2px}.title{margin:18px 0 6px;font-size:20px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}.main{display:flex;align-items:center;gap:16px}.gauge{width:150px;height:150px;position:relative;display:grid;place-items:center;flex:none;filter:drop-shadow(0 0 8px color-mix(in srgb,var(--accent) 22%,transparent))}.gauge:before{content:"";position:absolute;inset:0;border:1px solid color-mix(in srgb,var(--accent) 60%,transparent);border-radius:50%}.gauge:after{content:"";position:absolute;inset:15px;border:1px solid color-mix(in srgb,var(--accent) 25%,transparent);border-radius:50%}.track{position:absolute;inset:7px;border-radius:50%;background:conic-gradient(var(--accent) var(--progress),#193540 var(--progress));-webkit-mask:radial-gradient(transparent 62%,black 64%,black 69%,transparent 71%);mask:radial-gradient(transparent 62%,black 64%,black 69%,transparent 71%);transform:rotate(-90deg)}.ticks:before{border:0;background:repeating-conic-gradient(from -90deg,var(--accent) 0deg 1.6deg,transparent 1.6deg 8deg);-webkit-mask:radial-gradient(transparent 69%,black 71%,black 80%,transparent 82%);mask:radial-gradient(transparent 69%,black 71%,black 80%,transparent 82%)}.dots:before{border:0;background:repeating-conic-gradient(from -90deg,var(--accent) 0deg 2.5deg,transparent 2.5deg 12deg);-webkit-mask:radial-gradient(transparent 68%,black 69%,black 73%,transparent 75%);mask:radial-gradient(transparent 68%,black 69%,black 73%,transparent 75%)}.reading{position:relative;z-index:1;text-align:center;max-width:120px}.number{font-size:39px;font-weight:500;color:var(--accent);line-height:1;white-space:nowrap}.number small{font-size:19px;margin-left:2px}.caption{display:block;margin-top:8px;font-size:8px;font-weight:700;letter-spacing:1.8px;color:#658895}.detail{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}.detail-label{font-size:9px;font-weight:700;letter-spacing:1.4px;color:#73909e}.detail strong{font-size:29px;font-weight:600}.detail strong small{font-size:15px}.bar{height:6px;background:#193541;border:1px solid #29515e}.bar i{display:block;width:var(--progress);height:100%;background:var(--accent);box-shadow:0 0 9px var(--accent)}.range{font-size:9px;letter-spacing:.7px;color:#70909c;white-space:nowrap}.bottom{border-top:1px solid #1b3945;margin-top:8px;padding-top:12px}.status{font-size:9px;font-weight:700;letter-spacing:1.1px;color:#9db9c3}.arrow{color:#6fa8b8}.message{display:block;max-width:100%;margin-top:11px;color:var(--accent);font-size:11px;line-height:1.4;overflow-wrap:anywhere}.alert-message{padding:8px 10px;border:1px solid color-mix(in srgb,var(--accent) 60%,transparent);background:color-mix(in srgb,var(--accent) 12%,transparent);color:#ffe4e9;font-weight:700;animation:pulse 1.4s infinite}.alert{animation:card-pulse 2s infinite}.unavailable{color:#9cb2bc;font-size:11px}.clickable{cursor:pointer}.clickable:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}@keyframes pulse{50%{opacity:.4}}@keyframes card-pulse{50%{box-shadow:0 0 20px color-mix(in srgb,var(--accent) 27%,transparent)}}@container(max-width:340px){ha-card{padding:15px}.gauge{width:120px;height:120px}.number{font-size:31px}.number small{font-size:15px}.detail strong{font-size:23px}.main{gap:10px}}@container(max-width:280px){.gauge{width:100px;height:100px}.number{font-size:25px}.detail strong{font-size:19px}.range{white-space:normal}}@media(prefers-reduced-motion:reduce){.alert,.alert-message{animation:none}}
+    :host{display:block;box-sizing:border-box;container-type:inline-size}
+    *{box-sizing:border-box}
+    ha-card{display:block;position:relative;overflow:hidden;color:#e8f7fc;font-family:var(--primary-font-family,Arial,sans-serif);box-shadow:inset 0 0 35px #0ac2e10b}
+    ha-card:before,ha-card:after{content:"";position:absolute}
+    .main,.detail-head,.signal{display:flex}
+    .gauge{position:relative;display:grid;place-items:center;flex:none}
+    .gauge:before,.gauge:after{content:"";position:absolute;border-radius:50%}
+    .track,.gauge-core{position:absolute;border-radius:50%}
+    .reading{position:relative;z-index:1;text-align:center}
+    .number{display:block;line-height:1;white-space:nowrap;color:var(--accent)}
+    .caption{display:block;color:#658895;font-weight:700}
+    .detail{flex:1;min-width:0;display:flex;flex-direction:column}
+    .detail strong{color:#e8f7fc;font-weight:600}
+    .bar{display:block;border-style:solid;border-width:1px}
+    .bar i{display:block;width:var(--progress);height:100%;background:var(--accent)}
+    .live i,.status i{display:inline-block;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent)}
+    .message{display:block;max-width:100%;overflow-wrap:anywhere;color:var(--accent)}
+    .alert-message{animation:message-pulse 1.4s infinite}
+    .alert{animation:card-pulse 2s infinite}
+    .clickable{cursor:pointer}.clickable:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+    @keyframes message-pulse{50%{opacity:.4}}
+    @keyframes card-pulse{50%{box-shadow:0 0 20px color-mix(in srgb,var(--accent) 27%,transparent)}}
+    ha-card{min-height:290px;padding:22px 24px 23px;background:radial-gradient(circle at 22% 58%,#072434 0,#041824 34%,#01111c 76%);border-color:#08617a;border-radius:16px}
+    ha-card:before{top:0;left:13px;width:94px;background:var(--accent)}
+    ha-card:after{width:2px;height:25px;right:0;bottom:0;background:var(--accent);border:0}
+    .title{font-size:24px;margin:0 0 4px;line-height:1.25;letter-spacing:-.25px}
+    .main{gap:19px;align-items:center;min-height:196px}
+    .gauge{width:188px;height:188px;overflow:visible;filter:none}
+    .gauge:before{inset:0;border:0;background:repeating-conic-gradient(from -90deg,var(--accent) 0deg 2.3deg,transparent 2.3deg 12deg);-webkit-mask:radial-gradient(transparent 67%,black 68%,black 70%,transparent 71%);mask:radial-gradient(transparent 67%,black 68%,black 70%,transparent 71%);opacity:.95}
+    .gauge:after{inset:20px;border:1px solid color-mix(in srgb,var(--accent) 50%,transparent);box-shadow:inset 0 0 18px #082b39,0 0 11px color-mix(in srgb,var(--accent) 20%,transparent)}
+    .track{inset:10px;background:conic-gradient(from -90deg,var(--accent) var(--progress),#173d4a var(--progress));transform:none;-webkit-mask:radial-gradient(transparent 68%,black 69%,black 73%,transparent 74%);mask:radial-gradient(transparent 68%,black 69%,black 73%,transparent 74%);filter:drop-shadow(0 0 4px var(--accent))}
+    .gauge-core{position:absolute;inset:23px;border-radius:50%;background:radial-gradient(circle,#062633 0,#00141d 65%,#041b26 100%)}
+    .reading{max-width:none}.number{font-size:48px;font-weight:500;letter-spacing:-2px}.number small{font-size:19px;letter-spacing:0}.caption{font-size:9px;letter-spacing:2px;margin-top:12px}
+    .detail{align-self:stretch;justify-content:center;gap:0;padding:8px 0 0}.detail-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.detail strong{font-size:34px;line-height:1.1;letter-spacing:-1px}.detail strong small{font-size:16px;letter-spacing:0}.signal{display:flex;align-items:center;gap:10px;white-space:nowrap;font-size:11px;letter-spacing:2px;color:#65a8b9}.signal-label{padding:5px 7px;background:#032330}.live{font-size:12px;letter-spacing:1px}.live i{width:8px;height:8px;margin:0 2px 0 0}
+    .bar{margin-top:15px;height:8px;border-color:#095774;background:#01374a}.bar i{box-shadow:0 0 11px var(--accent)}.range{font-size:11px;margin-top:7px;color:#5790a1}.status-block{margin-top:22px;padding:10px 14px 12px;background:linear-gradient(90deg,#00121eaa,transparent);min-height:62px}.status{font-size:11px;letter-spacing:1.5px;color:#91bac5}.status i{width:7px;height:7px}.message{font-size:12px;margin-top:14px}.alert-message{border:0;background:none;padding:0;color:var(--accent)}.unavailable{margin-top:7px}.bottom{margin:0;padding:0;height:1px;border-top:1px solid #0c5268}.arrow{display:none}
+    .blink-value .number{animation:value-pulse 1.1s steps(2,end) infinite}@keyframes value-pulse{50%{opacity:.14;text-shadow:0 0 14px var(--accent)}}
+    .gauge.ticks:before{background:repeating-conic-gradient(from -90deg,var(--accent) 0deg 2deg,transparent 2deg 7deg);-webkit-mask:radial-gradient(transparent 67%,black 68%,black 75%,transparent 76%);mask:radial-gradient(transparent 67%,black 68%,black 75%,transparent 76%)}
+    .gauge.dots:before{background:repeating-conic-gradient(from -90deg,var(--accent) 0deg 3deg,transparent 3deg 10deg);-webkit-mask:radial-gradient(transparent 68%,black 69%,black 71%,transparent 72%);mask:radial-gradient(transparent 68%,black 69%,black 71%,transparent 72%)}
+    .gauge.arc:before{background:conic-gradient(from -225deg,var(--accent) 0 270deg,transparent 270deg 360deg);-webkit-mask:radial-gradient(transparent 68%,black 69%,black 71%,transparent 72%);mask:radial-gradient(transparent 68%,black 69%,black 71%,transparent 72%)}
+    .gauge.arc .track{background:conic-gradient(from -225deg,var(--accent) 0 var(--arc-progress),#173d4a var(--arc-progress) 270deg,transparent 270deg);-webkit-mask:radial-gradient(transparent 68%,black 69%,black 74%,transparent 75%);mask:radial-gradient(transparent 68%,black 69%,black 74%,transparent 75%)}
+    .gauge.radar:before{background:repeating-conic-gradient(from -90deg,var(--accent) 0deg 1.5deg,transparent 1.5deg 30deg);-webkit-mask:radial-gradient(transparent 60%,black 61%,black 72%,transparent 73%);mask:radial-gradient(transparent 60%,black 61%,black 72%,transparent 73%)}
+    .gauge.radar .gauge-core{background:linear-gradient(0deg,transparent 49.5%,color-mix(in srgb,var(--accent) 16%,transparent) 50%,transparent 50.5%),linear-gradient(90deg,transparent 49.5%,color-mix(in srgb,var(--accent) 16%,transparent) 50%,transparent 50.5%),radial-gradient(circle,#05212e,#00141d 72%)}
+    .gauge.halo:before{background:conic-gradient(var(--accent),transparent 35%,var(--accent) 65%,transparent);-webkit-mask:radial-gradient(transparent 67%,black 68%,black 70%,transparent 71%);mask:radial-gradient(transparent 67%,black 68%,black 70%,transparent 71%)}
+    .gauge.halo .gauge-core{box-shadow:0 0 0 7px color-mix(in srgb,var(--accent) 10%,transparent),0 0 0 13px color-mix(in srgb,var(--accent) 8%,transparent),inset 0 0 22px color-mix(in srgb,var(--accent) 14%,transparent)}
+    @container(max-width:420px){ha-card{padding:17px;min-height:255px}.title{font-size:18px}.main{min-height:160px;gap:10px}.gauge{width:142px;height:142px}.number{font-size:34px}.number small{font-size:14px}.caption{font-size:7px;margin-top:8px}.detail strong{font-size:26px}.detail strong small{font-size:12px}.signal{font-size:8px;letter-spacing:1px;gap:5px}.signal-label{padding:4px}.live{font-size:9px}.bar{margin-top:11px}.status-block{margin-top:14px;padding:8px 4px;min-height:54px}.status{font-size:9px}.message{font-size:10px;margin-top:9px}}
+    @container(max-width:320px){.gauge{width:116px;height:116px}.number{font-size:28px}.signal-label{display:none}.detail strong{font-size:22px}.range{font-size:9px}.title{font-size:16px}}
+    @media(prefers-reduced-motion:reduce){.blink-value .number,.alert,.alert-message{animation:none}}
   `;
 
   class CardFuture extends HTMLElement {
@@ -94,19 +141,18 @@
       const reading = evaluate(config, entity?.state);
       const active = reading.threshold;
       const alert = reading.available && Boolean(active?.alert);
+      const blinkValue = reading.available && Boolean(active?.blink_value);
       const unit = config.unit !== undefined && config.unit !== "" ? String(config.unit) : String(entity?.attributes?.unit_of_measurement || "");
       const name = config.name || entity?.attributes?.friendly_name || config.entity;
       const message = reading.available ? String(active?.message || (alert ? "Опасный порог достигнут" : "")) : "";
       const status = !reading.available ? "НЕТ ДАННЫХ" : alert ? "ТРЕБУЕТ ВНИМАНИЯ" : active ? "ПОРОГ ДОСТИГНУТ" : "В НОРМЕ";
       const displayValue = reading.available ? Number.isInteger(reading.value) ? String(reading.value) : String(Math.round(reading.value * 10) / 10) : "—";
       const canOpen = Boolean(this._hass && entity);
-      this.shadowRoot.innerHTML = `<style>${CARD_CSS}</style><ha-card class="${alert ? "alert " : ""}${canOpen ? "clickable" : ""}" style="--accent:${reading.color};--progress:${reading.percent}%" ${canOpen ? 'tabindex="0" role="button"' : ""} aria-label="${escapeHtml(name)}: ${escapeHtml(displayValue)} ${escapeHtml(unit)}. ${status}">
-        <div class="top"><span>${escapeHtml(config.label || "SENSOR / LIVE")}</span><span class="live"><i></i>LIVE</span></div>
+      this.shadowRoot.innerHTML = `<style>${CARD_CSS}</style><ha-card class="${alert ? "alert " : ""}${canOpen ? "clickable" : ""}" style="--accent:${reading.color};--progress:${reading.percent}%;--arc-progress:${reading.percent * 2.7}deg" ${canOpen ? 'tabindex="0" role="button"' : ""} aria-label="${escapeHtml(name)}: ${escapeHtml(displayValue)} ${escapeHtml(unit)}. ${status}">
         <div class="title">${escapeHtml(name)}</div>
-        <div class="main"><div class="gauge ${config.style}"><div class="track"></div><div class="reading"><span class="number">${escapeHtml(displayValue)}<small>${escapeHtml(unit)}</small></span><span class="caption">ТЕКУЩЕЕ</span></div></div><div class="detail"><span class="detail-label">УРОВЕНЬ</span><strong>${reading.available ? reading.percent : "—"}<small>%</small></strong><span class="bar"><i></i></span><span class="range">${config.min} — ${config.max} ${escapeHtml(unit)}</span></div></div>
-        <div class="bottom"><span class="status"><i></i>${status}</span><span class="arrow">↗</span></div>
-        ${message ? `<div class="message ${alert ? "alert-message" : ""}" ${alert ? 'role="alert"' : ""}>${alert ? "⚠ " : ""}${escapeHtml(message)}</div>` : ""}
-        ${!reading.available ? `<div class="message unavailable">${entity ? "Датчик недоступен или его значение не число" : "Сущность не найдена: " + escapeHtml(config.entity)}</div>` : ""}
+        <div class="main"><div class="gauge ${config.style} ${blinkValue ? "blink-value" : ""}"><div class="track"></div><div class="gauge-core"></div><div class="reading"><span class="number">${escapeHtml(displayValue)}<small>${escapeHtml(unit)}</small></span><span class="caption">ТЕКУЩЕЕ</span></div></div><div class="detail"><div class="detail-head"><strong>${reading.available ? reading.percent : "—"}<small>%</small></strong><span class="signal"><span class="signal-label">${escapeHtml(config.label || "SENSOR / LIVE")}</span><span class="live"><i></i> LIVE</span></span></div><span class="bar"><i></i></span><span class="range">${config.min} — ${config.max} ${escapeHtml(unit)}</span><div class="status-block"><span class="status"><i></i>${status}</span>
+        ${message ? `<div class="message ${alert ? "alert-message" : ""}" ${alert ? 'role="alert"' : ""}>${escapeHtml(message)}</div>` : ""}
+        ${!reading.available ? `<div class="message unavailable">${entity ? "Датчик недоступен или его значение не число" : "Сущность не найдена: " + escapeHtml(config.entity)}</div>` : ""}</div></div></div><div class="bottom"></div>
       </ha-card>`;
       if (canOpen) {
         const card = this.shadowRoot.querySelector("ha-card");
@@ -148,10 +194,10 @@
         ${field("Название (необязательно)", "name", c.name)}
         <div class="grid">${field("Единица (авто из датчика)", "unit", c.unit)}${field("Метка", "label", c.label || "SENSOR / LIVE")}</div>
         <div class="grid">${field("Минимум", "min", c.min ?? 0, "number", 'step="any"')}${field("Максимум", "max", c.max ?? 100, "number", 'step="any"')}</div>
-        <div class="grid"><label class="field">Порог срабатывает<select data-field="direction"><option value="below" ${c.direction !== "above" ? "selected" : ""}>Ниже или равно</option><option value="above" ${c.direction === "above" ? "selected" : ""}>Выше или равно</option></select></label><label class="field">Стиль индикатора<select data-field="style"><option value="orbit" ${!c.style || c.style === "orbit" ? "selected" : ""}>Орбита</option><option value="ticks" ${c.style === "ticks" ? "selected" : ""}>Штрихи</option><option value="dots" ${c.style === "dots" ? "selected" : ""}>Точки</option></select></label></div>
+        <div class="grid"><label class="field">Порог срабатывает<select data-field="direction"><option value="below" ${c.direction !== "above" ? "selected" : ""}>Ниже или равно</option><option value="above" ${c.direction === "above" ? "selected" : ""}>Выше или равно</option></select></label><label class="field">Стиль индикатора<select data-field="style"><option value="orbit" ${!c.style || c.style === "orbit" ? "selected" : ""}>Орбита</option><option value="ticks" ${c.style === "ticks" ? "selected" : ""}>Штрихи</option><option value="dots" ${c.style === "dots" ? "selected" : ""}>Точки</option><option value="arc" ${c.style === "arc" ? "selected" : ""}>Дуга</option><option value="radar" ${c.style === "radar" ? "selected" : ""}>Радар</option><option value="halo" ${c.style === "halo" ? "selected" : ""}>Сияние</option></select></label></div>
         ${field("Обычный цвет", "base_color", color(c.base_color), "color")}
         <p class="heading">Пороги</p><p class="help">Цвет и сообщение меняются при достижении порога. Самый строгий достигнутый порог имеет приоритет.</p>
-        ${(c.thresholds || []).map((threshold, index) => `<div class="threshold" data-index="${index}"><div class="threshold-head">Порог ${index + 1}<button type="button" data-action="remove">Удалить</button></div><div class="grid">${field("Значение", "value", threshold.value, "number", 'step="any"')}${field("Цвет", "color", color(threshold.color, "#ffad43"), "color")}</div>${field("Сообщение внутри карточки", "message", threshold.message, "text", 'maxlength="120"')}<label class="check"><input type="checkbox" data-field="alert" ${threshold.alert ? "checked" : ""}> Мигающее предупреждение</label></div>`).join("")}
+        ${(c.thresholds || []).map((threshold, index) => `<div class="threshold" data-index="${index}"><div class="threshold-head">Порог ${index + 1}<button type="button" data-action="remove">Удалить</button></div><div class="grid">${field("Значение", "value", threshold.value, "number", 'step="any"')}${field("Цвет", "color", color(threshold.color, "#ffad43"), "color")}</div>${field("Сообщение внутри карточки", "message", threshold.message, "text", 'maxlength="120"')}<label class="check"><input type="checkbox" data-field="alert" ${threshold.alert ? "checked" : ""}> Мигающее предупреждение</label><label class="check"><input type="checkbox" data-field="blink_value" ${threshold.blink_value ? "checked" : ""}> Мигать значению внутри круга</label></div>`).join("")}
         <button type="button" class="add" data-action="add">+ Добавить порог</button><p class="note">Состояние датчика обновляется автоматически из Home Assistant.</p>
       </div>`;
       this._renderEntities();
@@ -178,7 +224,7 @@
     _click(event) {
       const button = event.target.closest("[data-action]");
       if (!button) return;
-      if (button.dataset.action === "add") this._config.thresholds.push({ value: this._config.direction === "above" ? 70 : 30, color: "#ffad43", message: "", alert: false });
+      if (button.dataset.action === "add") this._config.thresholds.push({ value: this._config.direction === "above" ? 70 : 30, color: "#ffad43", message: "", alert: false, blink_value: false });
       if (button.dataset.action === "remove") this._config.thresholds.splice(Number(button.closest("[data-index]").dataset.index), 1);
       this._render();
       this._emit();

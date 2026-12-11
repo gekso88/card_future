@@ -7,6 +7,7 @@ global.HTMLElement = class {
     this.shadowRoot = { innerHTML: '', querySelector: () => ({ addEventListener() {} }) };
     return this.shadowRoot;
   }
+  dispatchEvent(event) { this.lastEvent = event; return true; }
 };
 global.customElements = { get: (tag) => elements.get(tag), define: (tag, klass) => elements.set(tag, klass) };
 global.window = { customCards: [] };
@@ -66,4 +67,40 @@ test('card reacts to hass state changes and keeps warning text inside the card',
   assert.match(card.shadowRoot.innerHTML, /class="message alert-message"/);
   card.hass = { states: { 'sensor.soil_moisture': { state: 'unavailable', attributes: {} } } };
   assert.match(card.shadowRoot.innerHTML, /НЕТ ДАННЫХ/);
+});
+
+test('the active threshold alone controls blinking of the value in the circle', () => {
+  const Card = elements.get('card-future');
+  const card = new Card();
+  card.setConfig({ entity: 'sensor.soil_moisture', style: 'radar', thresholds: [
+    { value: 30, color: '#ffad43', message: 'Низкая влажность', blink_value: true },
+    { value: 10, color: '#ff536f', message: 'Срочно полить', blink_value: false },
+  ] });
+  card.hass = { states: { 'sensor.soil_moisture': { state: '25', attributes: {} } } };
+  assert.match(card.shadowRoot.innerHTML, /class="gauge radar blink-value"/);
+  assert.match(card.shadowRoot.innerHTML, /Низкая влажность/);
+  card.hass = { states: { 'sensor.soil_moisture': { state: '8', attributes: {} } } };
+  assert.match(card.shadowRoot.innerHTML, /class="gauge radar "/);
+  assert.doesNotMatch(card.shadowRoot.innerHTML, /class="gauge radar blink-value"/);
+  assert.match(card.shadowRoot.innerHTML, /Срочно полить/);
+});
+
+test('all six gauge styles are accepted', () => {
+  for (const style of ['orbit', 'ticks', 'dots', 'arc', 'radar', 'halo']) {
+    assert.equal(normalizeConfig({ entity: 'sensor.one', style }).style, style);
+  }
+});
+
+test('visual editor saves blink_value independently for each threshold', () => {
+  const Editor = elements.get('card-future-editor');
+  const editor = new Editor();
+  editor.setConfig({ entity: 'sensor.one', thresholds: [
+    { value: 30, color: '#ffad43' },
+    { value: 10, color: '#ff536f', alert: true },
+  ] });
+  assert.match(editor.shadowRoot.innerHTML, /Мигать значению внутри круга/);
+  editor._change({ target: { dataset: { field: 'blink_value' }, type: 'checkbox', checked: true, closest: () => ({ dataset: { index: '0' } }) } });
+  assert.equal(editor.lastEvent.detail.config.thresholds[0].blink_value, true);
+  assert.equal(editor.lastEvent.detail.config.thresholds[1].blink_value, undefined);
+  assert.equal(editor.lastEvent.detail.config.thresholds[1].alert, true);
 });
