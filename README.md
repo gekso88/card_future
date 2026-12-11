@@ -60,4 +60,4 @@ thresholds:
 
 Проверка логики: `node tests/engine.test.js` и `node tests/card-future.test.js`.
 
-Для публикации следующей версии создайте и отправьте новый тег вида `v1.1.1`: workflow проверит код и опубликует GitHub Release с файлом `card-future.js`.
+Для публикации следующей версии создайте и отправьте новый тег вида `vX.Y.Z`: workflow проверит код и опубликует GitHub Release с файлом `card-future.js`.
