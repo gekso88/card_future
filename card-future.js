@@ -82,7 +82,7 @@
       min,
       max,
       direction: config.direction === "above" ? "above" : "below",
-      style: ["orbit", "ticks", "dots", "arc", "radar", "halo"].includes(config.style) ? config.style : "orbit",
+      style: ["orbit", "ticks", "dots", "arc", "radar", "halo", "ring"].includes(config.style) ? config.style : "orbit",
       ring_thickness: clamp(Math.round(numberOr(config.ring_thickness, 2)), 0, 10),
       base_color: color(config.base_color),
       thresholds,
@@ -150,6 +150,7 @@
     .gauge.radar .gauge-core{background:linear-gradient(0deg,transparent 49.5%,color-mix(in srgb,var(--accent) 16%,transparent) 50%,transparent 50.5%),linear-gradient(90deg,transparent 49.5%,color-mix(in srgb,var(--accent) 16%,transparent) 50%,transparent 50.5%),radial-gradient(circle,#05212e,#00141d 72%)}
     .gauge.halo:before{background:conic-gradient(var(--accent),transparent 35%,var(--accent) 65%,transparent);-webkit-mask:radial-gradient(transparent 67%,black 68%,black 70%,transparent 71%);mask:radial-gradient(transparent 67%,black 68%,black 70%,transparent 71%)}
     .gauge.halo .gauge-core{box-shadow:0 0 0 7px color-mix(in srgb,var(--accent) 10%,transparent),0 0 0 13px color-mix(in srgb,var(--accent) 8%,transparent),inset 0 0 22px color-mix(in srgb,var(--accent) 14%,transparent)}
+    .gauge.ring:before,.gauge.ring:after{display:none}.gauge.ring .gauge-core{box-shadow:inset 0 0 14px #082b39}
     @container(max-width:420px){ha-card{padding:17px 17px 9px}.title{font-size:18px}.main{gap:10px}.gauge{width:142px;height:142px}.number{font-size:34px}.number small{font-size:14px}.caption{font-size:7px;margin-top:8px}.detail strong{font-size:26px}.detail strong small{font-size:12px}.signal{font-size:8px;letter-spacing:1px;gap:5px}.signal-label{padding:4px}.live{font-size:9px}.bar{margin-top:11px}.status-block{margin-top:14px;padding:8px 4px;min-height:54px}.status{font-size:9px}.message{font-size:10px;margin-top:9px}}
     @container(max-width:320px){.gauge{width:116px;height:116px}.number{font-size:28px}.signal-label{display:none}.detail strong{font-size:22px}.range{font-size:9px}.title{font-size:16px}}
     @media(prefers-reduced-motion:reduce){.blink-value .number,.alert,.alert-message{animation:none}}
@@ -277,7 +278,7 @@
         ${field("Название (необязательно)", "name", c.name)}
         <div class="grid">${field("Единица (авто из датчика)", "unit", c.unit)}${field("Метка", "label", c.label || "SENSOR / LIVE")}</div>
         <div class="grid">${field("Минимум", "min", c.min ?? 0, "number", 'step="any"')}${field("Максимум", "max", c.max ?? 100, "number", 'step="any"')}</div>
-        <div class="grid"><label class="field">Порог срабатывает<select data-field="direction"><option value="below" ${c.direction !== "above" ? "selected" : ""}>Ниже или равно</option><option value="above" ${c.direction === "above" ? "selected" : ""}>Выше или равно</option></select></label><label class="field">Стиль индикатора<select data-field="style"><option value="orbit" ${!c.style || c.style === "orbit" ? "selected" : ""}>Орбита</option><option value="ticks" ${c.style === "ticks" ? "selected" : ""}>Штрихи</option><option value="dots" ${c.style === "dots" ? "selected" : ""}>Точки</option><option value="arc" ${c.style === "arc" ? "selected" : ""}>Дуга</option><option value="radar" ${c.style === "radar" ? "selected" : ""}>Радар</option><option value="halo" ${c.style === "halo" ? "selected" : ""}>Сияние</option></select></label></div>
+        <div class="grid"><label class="field">Порог срабатывает<select data-field="direction"><option value="below" ${c.direction !== "above" ? "selected" : ""}>Ниже или равно</option><option value="above" ${c.direction === "above" ? "selected" : ""}>Выше или равно</option></select></label><label class="field">Стиль индикатора<select data-field="style"><option value="orbit" ${!c.style || c.style === "orbit" ? "selected" : ""}>Орбита</option><option value="ring" ${c.style === "ring" ? "selected" : ""}>Простое кольцо</option><option value="ticks" ${c.style === "ticks" ? "selected" : ""}>Штрихи</option><option value="dots" ${c.style === "dots" ? "selected" : ""}>Точки</option><option value="arc" ${c.style === "arc" ? "selected" : ""}>Дуга</option><option value="radar" ${c.style === "radar" ? "selected" : ""}>Радар</option><option value="halo" ${c.style === "halo" ? "selected" : ""}>Сияние</option></select></label></div>
         ${field("Обычный цвет", "base_color", color(c.base_color), "color")}
         <label class="field ring-field">Толщина заполнения круга (0–10)<output data-ring-output>${c.ring_thickness ?? 2}</output><input data-field="ring_thickness" type="range" min="0" max="10" step="1" value="${escapeHtml(c.ring_thickness ?? 2)}"></label>
         <p class="heading">Пороги</p><p class="help">Цвет и сообщение меняются при достижении порога. Самый строгий достигнутый порог имеет приоритет.</p>

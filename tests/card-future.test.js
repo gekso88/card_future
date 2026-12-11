@@ -85,10 +85,21 @@ test('the active threshold alone controls blinking of the value in the circle', 
   assert.match(card.shadowRoot.innerHTML, /Срочно полить/);
 });
 
-test('all six gauge styles are accepted', () => {
-  for (const style of ['orbit', 'ticks', 'dots', 'arc', 'radar', 'halo']) {
+test('all seven gauge styles are accepted', () => {
+  for (const style of ['orbit', 'ring', 'ticks', 'dots', 'arc', 'radar', 'halo']) {
     assert.equal(normalizeConfig({ entity: 'sensor.one', style }).style, style);
   }
+});
+
+test('simple ring style appears in the card and visual editor', () => {
+  const Card = elements.get('card-future');
+  const card = new Card();
+  card.setConfig({ entity: 'sensor.one', style: 'ring' });
+  assert.match(card.shadowRoot.innerHTML, /class="gauge ring /);
+  const Editor = elements.get('card-future-editor');
+  const editor = new Editor();
+  editor.setConfig({ entity: 'sensor.one', style: 'ring' });
+  assert.match(editor.shadowRoot.innerHTML, /Простое кольцо/);
 });
 
 test('visual editor saves blink_value independently for each threshold', () => {
