@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#050b12" />
+    <title>Card Future — карточки датчиков</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand"><span class="brand-mark">CF<span class="brand-spark"></span></span><span><strong>CARD FUTURE</strong><small>ПАНЕЛЬ ПОКАЗАТЕЛЕЙ</small></span></div>
+        <div class="topbar-right"><span class="system-status"><i></i> СИСТЕМА АКТИВНА</span><button id="add-card" class="button button-primary" type="button">+ Добавить карточку</button></div>
+      </header>
+
+      <main>
+        <section class="intro">
+          <div><p class="eyebrow">ИНТЕРАКТИВНАЯ ПАНЕЛЬ / 001</p><h1>Показатели <em>под контролем.</em></h1><p class="intro-copy">Настройте цвета, пороги и предупреждения для любого показателя. Изменяйте значение, чтобы проверить, как реагирует карточка.</p></div>
+          <div class="summary"><span class="summary-label">АКТИВНЫХ КАРТОЧЕК</span><strong id="card-count">0</strong><span class="summary-line"></span><span id="alert-count" class="summary-alert">0 предупреждений</span></div>
+        </section>
+
+        <div class="workspace">
+          <section class="board" aria-labelledby="board-title">
+            <div class="section-heading"><div><p class="eyebrow">01 / МОНИТОРИНГ</p><h2 id="board-title">Карточки</h2></div><span class="section-note">Нажмите карточку для настройки</span></div>
+            <div id="cards" class="cards-grid"></div>
+          </section>
+
+          <aside class="editor" aria-labelledby="editor-title">
+            <div class="editor-header"><div><p class="eyebrow">02 / КОНФИГУРАЦИЯ</p><h2 id="editor-title">Настройка карточки</h2></div><span class="editor-icon">✦</span></div>
+            <div id="editor-content"></div>
+          </aside>
+        </div>
+      </main>
+      <footer>CARDFUTURE <span>●</span> УНИВЕРСАЛЬНЫЙ ИНДИКАТОР</footer>
+    </div>
+    <script src="engine.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
