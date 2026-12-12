@@ -187,6 +187,12 @@ test('temperature detail shows sensor value and Celsius instead of scale percent
 test('moisture binary sensor maps off to dry and on to wet', () => {
   assert.equal(leakState('off'), 'dry');
   assert.equal(leakState('on'), 'wet');
+  assert.equal(leakState('0'), 'dry');
+  assert.equal(leakState('1'), 'wet');
+  assert.equal(leakState(false), 'dry');
+  assert.equal(leakState(true), 'wet');
+  assert.equal(leakState('False'), 'dry');
+  assert.equal(leakState('TRUE'), 'wet');
   assert.equal(leakState('unknown'), 'unavailable');
   assert.equal(leakState('on', true), 'dry');
 });
@@ -203,9 +209,10 @@ test('leak card keeps the design and changes status color on water detection', (
   assert.match(card.shadowRoot.innerHTML, /Сухо — протечки нет/);
   assert.match(card.shadowRoot.innerHTML, /--accent:#26d8f5/);
   assert.match(card.shadowRoot.innerHTML, /Заряд батареи 82%/);
-  assert.match(card.shadowRoot.innerHTML, /class="gauge leak-gauge"/);
+  assert.match(card.shadowRoot.innerHTML, /class="gauge leak-gauge dots/);
   card.hass = hass('on');
   assert.match(card.shadowRoot.innerHTML, /Протечка обнаружена/);
+  assert.match(card.shadowRoot.innerHTML, /Обнаружена вода/);
   assert.match(card.shadowRoot.innerHTML, /--accent:#ff536f/);
   assert.match(card.shadowRoot.innerHTML, /leak-card is-wet alert/);
   card.hass = hass('unavailable');
@@ -219,10 +226,40 @@ test('editor offers leak mode and suggests moisture binary sensors', () => {
   editor.setConfig({ entity: 'binary_sensor.kitchen_leak', mode: 'leak' });
   assert.match(editor.shadowRoot.innerHTML, /Датчик протечки воды/);
   assert.match(editor.shadowRoot.innerHTML, /Датчик батареи/);
-  assert.match(editor.shadowRoot.innerHTML, /Инвертировать on\/off/);
+  assert.match(editor.shadowRoot.innerHTML, /Инвертировать состояние/);
+  assert.match(editor.shadowRoot.innerHTML, /Источник состояния протечки/);
+  assert.match(editor.shadowRoot.innerHTML, /Текст оповещения/);
+  assert.match(editor.shadowRoot.innerHTML, /Стиль индикатора/);
+  assert.match(editor.shadowRoot.innerHTML, /Толщина кольца/);
   const Card = elements.get('card-future');
   const suggestion = window.customCards[0].getEntitySuggestion({ states: {
     'binary_sensor.kitchen_leak': { attributes: { device_class: 'moisture' } },
   } }, 'binary_sensor.kitchen_leak');
   assert.equal(suggestion.config.mode, 'leak');
+});
+
+test('leak card reads a selected boolean source and applies its own alert settings', () => {
+  const Card = elements.get('card-future');
+  const card = new Card();
+  card.setConfig({ entity: 'binary_sensor.kitchen_leak', state_entity: 'binary_sensor.remote_leak', mode: 'leak', style: 'ring', ring_thickness: 8, wet_message: 'Вода у пола', leak_blink_icon: true, leak_blink_message: true });
+  card.hass = { states: {
+    'binary_sensor.kitchen_leak': { state: 'unavailable', attributes: { friendly_name: 'Протечка' } },
+    'binary_sensor.remote_leak': { state: '1', attributes: {} },
+  } };
+  assert.match(card.shadowRoot.innerHTML, /leak-card is-wet alert/);
+  assert.match(card.shadowRoot.innerHTML, /class="gauge leak-gauge ring blink-icon"/);
+  assert.match(card.shadowRoot.innerHTML, /class="leak-message alert-message"/);
+  assert.match(card.shadowRoot.innerHTML, /Вода у пола/);
+  assert.match(card.shadowRoot.innerHTML, /--ring-inner:56%/);
+  const Editor = elements.get('card-future-editor');
+  const editor = new Editor();
+  editor.setConfig({ entity: 'binary_sensor.kitchen_leak', mode: 'leak' });
+  const info = { textContent: '' };
+  const attributes = { textContent: '' };
+  editor.shadowRoot.querySelector = (selector) => selector === '[data-state-info]' ? info : selector === '[data-state-attributes]' ? attributes : null;
+  editor.hass = { states: { 'binary_sensor.kitchen_leak': { state: '0', attributes: { device_class: 'moisture', linkquality: 94 } } } };
+  assert.match(info.textContent, /состояние: 0 · карточка: сухо/);
+  assert.match(attributes.textContent, /"linkquality": 94/);
+  editor._change({ target: { dataset: { field: 'wet_message' }, type: 'text', value: 'Вода у пола', closest: () => null } });
+  assert.equal(editor.lastEvent.detail.config.wet_message, 'Вода у пола');
 });

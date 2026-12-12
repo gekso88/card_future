@@ -60,8 +60,9 @@
   const isLeakEntity = (entityId) => entityId.startsWith("binary_sensor.");
 
   function leakState(rawState, invert = false) {
-    if (rawState !== "on" && rawState !== "off") return "unavailable";
-    const wet = rawState === "on";
+    const value = String(rawState ?? "").trim().toLowerCase();
+    if (!["on", "off", "true", "false", "1", "0"].includes(value)) return "unavailable";
+    const wet = ["on", "true", "1"].includes(value);
     return wet !== invert ? "wet" : "dry";
   }
 
@@ -90,14 +91,19 @@
       min,
       max,
       direction: config.direction === "above" ? "above" : "below",
-      style: ["orbit", "ticks", "dots", "arc", "radar", "halo", "ring"].includes(config.style) ? config.style : "orbit",
+      style: ["orbit", "ticks", "dots", "arc", "radar", "halo", "ring"].includes(config.style) ? config.style : config.mode === "leak" ? "dots" : "orbit",
       ring_thickness: clamp(Math.round(numberOr(config.ring_thickness, 2)), 0, 10),
       base_color: color(config.base_color),
       leak_color: color(config.leak_color, "#ff536f"),
       dry_text: String(config.dry_text || "Сухо — протечки нет"),
       wet_text: String(config.wet_text || "Протечка обнаружена"),
+      dry_message: String(config.dry_message ?? ""),
+      wet_message: String(config.wet_message ?? "Обнаружена вода"),
+      state_entity: String(config.state_entity || "").trim(),
       leak_invert: Boolean(config.leak_invert),
       leak_alert: config.leak_alert !== false,
+      leak_blink_icon: Boolean(config.leak_blink_icon),
+      leak_blink_message: Boolean(config.leak_blink_message),
       leak_sound_enabled: Boolean(config.leak_sound_enabled),
       leak_sound: SOUNDS[config.leak_sound] ? config.leak_sound : "soft_chime",
       thresholds,
@@ -166,13 +172,13 @@
     .gauge.halo:before{background:conic-gradient(var(--accent),transparent 35%,var(--accent) 65%,transparent);-webkit-mask:radial-gradient(transparent 67%,black 68%,black 70%,transparent 71%);mask:radial-gradient(transparent 67%,black 68%,black 70%,transparent 71%)}
     .gauge.halo .gauge-core{box-shadow:0 0 0 7px color-mix(in srgb,var(--accent) 10%,transparent),0 0 0 13px color-mix(in srgb,var(--accent) 8%,transparent),inset 0 0 22px color-mix(in srgb,var(--accent) 14%,transparent)}
     .gauge.ring:before,.gauge.ring:after{display:none}.gauge.ring .gauge-core{box-shadow:inset 0 0 14px #082b39}
-    .leak-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.leak-card .title{flex:1;min-width:0;font-style:italic;text-transform:uppercase;letter-spacing:.6px;color:var(--accent);margin-bottom:0}.leak-main{display:flex;align-items:center;gap:20px;margin-top:5px}.leak-gauge{width:188px;height:188px}.leak-gauge .track{display:none}.leak-gauge .gauge-core{inset:18px;background:radial-gradient(circle at 35% 30%,#08245a,#020d34 75%);box-shadow:inset 0 0 18px color-mix(in srgb,var(--accent) 14%,transparent)}.leak-icon{position:relative;z-index:1;width:103px;height:103px;color:var(--accent)}.leak-icon svg{width:100%;height:100%;fill:currentColor}.leak-detail{flex:1;min-width:0;display:flex;flex-direction:column;gap:13px}.leak-live{align-self:flex-end;font-size:11px;color:#a1c5ce;letter-spacing:1px}.leak-live i{display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent)}.leak-state{font-size:20px;font-weight:700;font-style:italic;color:var(--accent);line-height:1.25;overflow-wrap:anywhere}.leak-state svg{width:22px;height:22px;vertical-align:-5px;margin-right:7px;fill:none;stroke:currentColor;stroke-width:2}.leak-segments{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;border-top:2px solid var(--accent);padding-top:4px}.leak-segments i{height:17px;background:color-mix(in srgb,var(--accent) 21%,#00202a)}.leak-card.is-wet .leak-segments i{background:color-mix(in srgb,var(--accent) 80%,#00202a);box-shadow:0 0 7px color-mix(in srgb,var(--accent) 35%,transparent)}.leak-message{color:var(--accent);font-size:11px}.leak-card .sound-button{align-self:flex-start;margin-top:0}.leak-card .bottom{margin-top:10px}
+    .leak-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.leak-card .title{flex:1;min-width:0;font-style:italic;text-transform:uppercase;letter-spacing:.6px;color:var(--accent);margin-bottom:0}.leak-main{display:flex;align-items:center;gap:20px;margin-top:5px}.leak-gauge{width:188px;height:188px}.leak-gauge .track{display:none}.leak-gauge.ring .track,.leak-gauge.arc .track,.leak-gauge.orbit .track{display:block}.leak-card.ring-zero .track{display:none}.leak-gauge .gauge-core{inset:18px;background:radial-gradient(circle at 35% 30%,#08245a,#020d34 75%);box-shadow:inset 0 0 18px color-mix(in srgb,var(--accent) 14%,transparent)}.leak-icon{position:relative;z-index:1;width:103px;height:103px;color:var(--accent)}.leak-icon svg{width:100%;height:100%;fill:currentColor}.leak-gauge.blink-icon .leak-icon{animation:value-pulse 1.1s steps(2,end) infinite}.leak-detail{flex:1;min-width:0;display:flex;flex-direction:column;gap:13px}.leak-live{align-self:flex-end;font-size:11px;color:#a1c5ce;letter-spacing:1px}.leak-live i{display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent)}.leak-state{font-size:20px;font-weight:700;font-style:italic;color:var(--accent);line-height:1.25;overflow-wrap:anywhere}.leak-state svg{width:22px;height:22px;vertical-align:-5px;margin-right:7px;fill:none;stroke:currentColor;stroke-width:2}.leak-segments{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;border-top:2px solid var(--accent);padding-top:4px}.leak-segments i{height:17px;background:color-mix(in srgb,var(--accent) 21%,#00202a)}.leak-card.is-wet .leak-segments i{background:color-mix(in srgb,var(--accent) 80%,#00202a);box-shadow:0 0 7px color-mix(in srgb,var(--accent) 35%,transparent)}.leak-message{color:var(--accent);font-size:11px;overflow-wrap:anywhere}.leak-card .sound-button{align-self:flex-start;margin-top:0}.leak-card .bottom{margin-top:10px}
     .battery{position:relative;display:inline-flex;justify-content:center;align-items:center;min-width:50px;height:25px;padding:0 5px;border:1px solid #287345;border-radius:3px;background:linear-gradient(90deg,var(--battery-color) var(--battery-level),#103326 var(--battery-level));color:#fff;font-size:10px;font-weight:700;box-shadow:0 0 8px #1ca65e33;white-space:nowrap}.battery:after{content:"";position:absolute;right:-4px;top:7px;width:3px;height:9px;background:#6a8d76;border-radius:0 2px 2px 0}
     @container(max-width:420px){.leak-card .title{font-size:17px}.leak-main{gap:9px}.leak-gauge{width:138px;height:138px}.leak-icon{width:76px;height:76px}.leak-detail{gap:9px}.leak-state{font-size:15px}.leak-segments i{height:12px}.battery{min-width:42px;height:21px;font-size:9px}}
     @container(max-width:320px){.leak-gauge{width:112px;height:112px}.leak-icon{width:61px;height:61px}.leak-state{font-size:13px}.leak-live{font-size:9px}.leak-segments i{height:9px}}
     @container(max-width:420px){ha-card{padding:17px 17px 9px}.title{font-size:18px}.main{gap:10px}.gauge{width:142px;height:142px}.number{font-size:34px}.number small{font-size:14px}.caption{font-size:7px;margin-top:8px}.detail strong{font-size:26px}.detail strong small{font-size:12px}.signal{font-size:8px;letter-spacing:1px;gap:5px}.signal-label{padding:4px}.live{font-size:9px}.bar{margin-top:11px}.status-block{margin-top:14px;padding:8px 4px;min-height:54px}.status{font-size:9px}.message{font-size:10px;margin-top:9px}}
     @container(max-width:320px){.gauge{width:116px;height:116px}.number{font-size:28px}.signal-label{display:none}.detail strong{font-size:22px}.range{font-size:9px}.title{font-size:16px}}
-    @media(prefers-reduced-motion:reduce){.blink-value .number,.alert,.alert-message{animation:none}}
+    @media(prefers-reduced-motion:reduce){.blink-value .number,.blink-icon .leak-icon,.alert,.alert-message{animation:none}}
   `;
 
   class CardFuture extends HTMLElement {
@@ -207,7 +213,7 @@
       this._hass = hass;
       if (this._config) {
         if (this._config.mode === "leak") {
-          const state = leakState(hass?.states?.[this._config.entity]?.state, this._config.leak_invert);
+          const state = leakState(hass?.states?.[this._config.state_entity || this._config.entity]?.state, this._config.leak_invert);
           if (this._hasSeenHass && state === "wet" && this._lastLeakState !== "wet" && this._config.leak_sound_enabled && this._soundArmed) {
             playSound(this._config.leak_sound);
           }
@@ -279,23 +285,25 @@
     _renderLeak() {
       const config = this._config;
       const entity = this._hass?.states?.[config.entity];
-      const state = leakState(entity?.state, config.leak_invert);
+      const stateEntity = this._hass?.states?.[config.state_entity || config.entity];
+      const state = leakState(stateEntity?.state, config.leak_invert);
       const wet = state === "wet";
       const available = state !== "unavailable";
       const accent = wet ? config.leak_color : config.base_color;
       const alert = wet && config.leak_alert;
       const name = config.name || entity?.attributes?.friendly_name || config.entity;
       const status = !available ? "Нет данных" : wet ? config.wet_text : config.dry_text;
+      const message = available ? wet ? config.wet_message : config.dry_message : stateEntity ? `Состояние датчика: ${stateEntity.state}` : `Сущность не найдена: ${config.state_entity || config.entity}`;
       const batteryEntity = config.battery_entity ? this._hass?.states?.[config.battery_entity] : null;
-      const rawBattery = batteryEntity?.state ?? entity?.attributes?.battery_level ?? entity?.attributes?.battery;
+      const rawBattery = batteryEntity && Number.isFinite(Number(batteryEntity.state)) ? batteryEntity.state : entity?.attributes?.battery_level ?? entity?.attributes?.battery;
       const battery = rawBattery === undefined || rawBattery === null || rawBattery === "" || !Number.isFinite(Number(rawBattery)) ? null : Math.round(clamp(Number(rawBattery), 0, 100));
       const batteryColor = battery === null ? "#37d477" : battery < 15 ? "#ff536f" : battery < 30 ? "#ffad43" : "#37d477";
-      const canOpen = Boolean(this._hass && entity);
+      const canOpen = Boolean(this._hass && (stateEntity || entity));
       const faucet = `<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="43" cy="24" r="5"/><circle cx="60" cy="21" r="5"/><circle cx="77" cy="24" r="5"/><rect x="55" y="26" width="10" height="24" rx="3"/><rect x="43" y="45" width="35" height="11" rx="5"/><path d="M42 50H28c-12 0-20 9-20 21v8h17v-8c0-3 2-5 5-5h10c5 8 13 12 22 12 14 0 23-9 26-21h7v12h15V52H87c-4-5-11-8-19-8H42z"/><path d="M16 88c-6 9-10 15-10 20a10 10 0 0 0 20 0c0-5-4-11-10-20z"/></svg>`;
       const drop = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C9 7 5 11 5 15a7 7 0 0 0 14 0c0-4-4-8-7-13z"/>${wet ? "" : '<path d="M3 3l18 18"/>'}</svg>`;
-      this.shadowRoot.innerHTML = `<style>${CARD_CSS}</style><ha-card class="leak-card ${wet ? "is-wet " : ""}${alert ? "alert " : ""}${canOpen ? "clickable" : ""}" style="--accent:${accent};${battery === null ? "" : `--battery-level:${battery}%;--battery-color:${batteryColor};`}" ${canOpen ? 'tabindex="0" role="button"' : ""} aria-label="${escapeHtml(name)}: ${escapeHtml(status)}">
+      this.shadowRoot.innerHTML = `<style>${CARD_CSS}</style><ha-card class="leak-card ${wet ? "is-wet " : ""}${alert ? "alert " : ""}${canOpen ? "clickable " : ""}${config.ring_thickness === 0 ? "ring-zero" : ""}" style="--accent:${accent};--progress:${wet ? 100 : 0}%;--arc-progress:${wet ? 270 : 0}deg;--ring-inner:${72 - config.ring_thickness * 2}%;--ring-inner-solid:${73 - config.ring_thickness * 2}%;${battery === null ? "" : `--battery-level:${battery}%;--battery-color:${batteryColor};`}" ${canOpen ? 'tabindex="0" role="button"' : ""} aria-label="${escapeHtml(name)}: ${escapeHtml(status)}">
         <div class="leak-top"><div class="title">${escapeHtml(name)}</div>${battery === null ? "" : `<span class="battery" aria-label="Заряд батареи ${battery}%">${battery}%</span>`}</div>
-        <div class="leak-main"><div class="gauge leak-gauge"><div class="gauge-core"></div><span class="leak-icon">${faucet}</span></div><div class="leak-detail"><span class="leak-live"><i></i>${available ? "LIVE" : "НЕТ ДАННЫХ"}</span><div class="leak-state" ${alert ? 'role="alert"' : ""}>${drop}${escapeHtml(status)}</div><div class="leak-segments" aria-hidden="true">${"<i></i>".repeat(12)}</div>${config.leak_sound_enabled ? `<button class="sound-button" type="button" aria-pressed="${this._soundArmed}">${this._soundArmed ? "♫ Звук включён" : "♪ Включить звук"}</button>` : ""}</div></div><div class="bottom"></div>
+        <div class="leak-main"><div class="gauge leak-gauge ${config.style} ${wet && config.leak_blink_icon ? "blink-icon" : ""}"><div class="track"></div><div class="gauge-core"></div><span class="leak-icon">${faucet}</span></div><div class="leak-detail"><span class="leak-live"><i></i>${available ? "LIVE" : "НЕТ ДАННЫХ"}</span><div class="leak-state" ${alert ? 'role="alert"' : ""}>${drop}${escapeHtml(status)}</div><div class="leak-segments" aria-hidden="true">${"<i></i>".repeat(12)}</div>${message ? `<div class="leak-message ${wet && config.leak_blink_message ? "alert-message" : ""}" ${wet ? 'role="alert"' : ""}>${escapeHtml(message)}</div>` : ""}${config.leak_sound_enabled ? `<button class="sound-button" type="button" aria-pressed="${this._soundArmed}">${this._soundArmed ? "♫ Звук включён" : "♪ Включить звук"}</button>` : ""}</div></div><div class="bottom"></div>
       </ha-card>`;
       const soundButton = this.shadowRoot.querySelector(".sound-button");
       if (soundButton) {
@@ -310,7 +318,7 @@
     }
 
     _openMoreInfo() {
-      this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: this._config.entity }, bubbles: true, composed: true }));
+      this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: this._config.mode === "leak" ? this._config.state_entity || this._config.entity : this._config.entity }, bubbles: true, composed: true }));
     }
   }
 
@@ -318,13 +326,13 @@
     :host{display:block;color:var(--primary-text-color,#eaf5fb);font-family:var(--primary-font-family,Arial,sans-serif)}*{box-sizing:border-box}.editor{display:grid;gap:14px;padding:8px 0 20px}.heading{font-size:14px;font-weight:700;margin:10px 0 0}.help{margin:0;color:var(--secondary-text-color,#8da5af);font-size:12px;line-height:1.5}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.field{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:12px;font-weight:600}.field input,.field select{width:100%;height:38px;min-width:0;padding:0 10px;border:1px solid var(--divider-color,#425865);border-radius:7px;background:var(--card-background-color,#10222b);color:var(--primary-text-color,#eaf5fb);font:inherit;font-weight:400}.field input[type=color]{padding:3px;width:60px}.field input:focus,.field select:focus{outline:2px solid #26d8f5}.threshold{border:1px solid var(--divider-color,#425865);border-radius:8px;padding:12px;display:grid;gap:12px}.threshold-head{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:12px}.threshold-head button,.add{border:1px solid #268fa5;color:#18b8d4;background:transparent;border-radius:6px;padding:7px 10px;font:inherit;font-size:12px;cursor:pointer}.threshold-head button:hover,.add:hover{background:#168eab22}.check{display:flex;align-items:center;gap:8px;font-size:12px}.check input{accent-color:#20bfdc}.add{width:100%;padding:10px}.note{font-size:11px;color:var(--secondary-text-color,#8da5af)}@media(max-width:400px){.grid{grid-template-columns:1fr}}
     .sound-choice{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}.sound-choice .field{margin:0}.sound-choice button{height:38px;padding:0 10px;border:1px solid #268fa5;border-radius:6px;background:transparent;color:#18b8d4;font:600 11px var(--primary-font-family,Arial,sans-serif);cursor:pointer}.sound-choice button:hover{background:#168eab22}.sound-choice button:focus-visible{outline:2px solid #26d8f5}@media(max-width:400px){.sound-choice{grid-template-columns:1fr}.sound-choice button{width:100%}}
     .ring-field{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px}.ring-field output{font-weight:700;color:#26d8f5}.ring-field input[type=range]{grid-column:1/-1;width:100%;height:7px;padding:0;accent-color:#26d8f5;cursor:pointer}
-    .numeric-settings,.leak-settings{display:grid;gap:14px}.numeric-settings[hidden]{display:none}
+    .numeric-settings,.leak-settings{display:grid;gap:14px}.numeric-settings[hidden]{display:none}.state-info{padding:8px 10px;border:1px solid var(--divider-color,#425865);border-radius:7px;color:var(--secondary-text-color,#8da5af);font-size:12px;overflow-wrap:anywhere}.state-debug{font-size:12px;color:var(--secondary-text-color,#8da5af)}.state-debug summary{cursor:pointer}.state-debug pre{white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.4 monospace}
   `;
 
   class CardFutureEditor extends HTMLElement {
     constructor() { super(); this.attachShadow({ mode: "open" }); this._config = {}; this._hass = null; }
     setConfig(config) { this._config = { ...config, thresholds: (config.thresholds || []).map((item) => ({ ...item })) }; this._render(); }
-    set hass(hass) { this._hass = hass; if (this.shadowRoot.querySelector("datalist")) this._renderEntities(); }
+    set hass(hass) { this._hass = hass; if (this.shadowRoot.querySelector("datalist")) this._renderEntities(); this._renderStateInfo(); }
 
     _emit() {
       this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: { ...this._config, thresholds: this._config.thresholds.map((item) => ({ ...item })) } }, bubbles: true, composed: true }));
@@ -336,12 +344,29 @@
       list.innerHTML = Object.keys(this._hass?.states || {}).filter(this._config.mode === "leak" ? isLeakEntity : isNumericEntity).map((id) => `<option value="${escapeHtml(id)}"></option>`).join("");
       const batteryList = this.shadowRoot.querySelector("#cf-battery-entities");
       if (batteryList) batteryList.innerHTML = Object.keys(this._hass?.states || {}).filter(isNumericEntity).map((id) => `<option value="${escapeHtml(id)}"></option>`).join("");
+      const stateList = this.shadowRoot.querySelector("#cf-state-entities");
+      if (stateList) stateList.innerHTML = Object.keys(this._hass?.states || {}).filter(isLeakEntity).map((id) => `<option value="${escapeHtml(id)}"></option>`).join("");
+    }
+
+    _renderStateInfo() {
+      const info = this.shadowRoot.querySelector("[data-state-info]");
+      if (!info || this._config.mode !== "leak") return;
+      const id = this._config.state_entity || this._config.entity;
+      const entity = this._hass?.states?.[id];
+      const state = leakState(entity?.state, this._config.leak_invert);
+      info.textContent = !this._hass ? "Ожидание данных Home Assistant" : !entity ? `Сущность не найдена: ${id}` : `Источник: ${id} · состояние: ${entity.state} · карточка: ${state === "wet" ? "обнаружена вода" : state === "dry" ? "сухо" : "нет данных"}`;
+      const attributes = this.shadowRoot.querySelector("[data-state-attributes]");
+      if (attributes) {
+        const battery = this._config.battery_entity ? this._hass?.states?.[this._config.battery_entity] : null;
+        attributes.textContent = JSON.stringify({ entity: id, state: entity?.state ?? null, attributes: entity?.attributes ?? {}, last_updated: entity?.last_updated ?? null, battery_entity: this._config.battery_entity || null, battery_state: battery?.state ?? null }, null, 2);
+      }
     }
 
     _render() {
       const c = this._config;
       const isLeak = c.mode === "leak";
       const field = (label, key, value, type = "text", extra = "") => `<label class="field">${label}<input data-field="${key}" type="${type}" value="${escapeHtml(value ?? "")}" ${extra}></label>`;
+      const styleOptions = [["dots", "Точки"], ["orbit", "Орбита"], ["ring", "Простое кольцо"], ["ticks", "Штрихи"], ["arc", "Дуга"], ["radar", "Радар"], ["halo", "Сияние"]].map(([key, label]) => `<option value="${key}" ${(c.style || "dots") === key ? "selected" : ""}>${label}</option>`).join("");
       this.shadowRoot.innerHTML = `<style>${EDITOR_CSS}</style><div class="editor">
         <p class="heading">Датчик</p>
         <label class="field">Тип карточки<select data-field="mode"><option value="numeric" ${!isLeak ? "selected" : ""}>Числовой показатель</option><option value="leak" ${isLeak ? "selected" : ""}>Датчик протечки воды</option></select></label>
@@ -357,9 +382,10 @@
         ${(c.thresholds || []).map((threshold, index) => `<div class="threshold" data-index="${index}"><div class="threshold-head">Порог ${index + 1}<button type="button" data-action="remove">Удалить</button></div><div class="grid">${field("Значение", "value", threshold.value, "number", 'step="any"')}${field("Цвет", "color", color(threshold.color, "#ffad43"), "color")}</div>${field("Сообщение внутри карточки", "message", threshold.message, "text", 'maxlength="120"')}<label class="check"><input type="checkbox" data-field="alert" ${threshold.alert ? "checked" : ""}> Мигающее предупреждение</label><label class="check"><input type="checkbox" data-field="blink_value" ${threshold.blink_value ? "checked" : ""}> Мигать значению внутри круга</label><label class="check"><input type="checkbox" data-field="sound_enabled" ${threshold.sound_enabled ? "checked" : ""}> Звуковое оповещение</label><div class="sound-choice"><label class="field">Звук<select data-field="sound">${Object.entries(SOUNDS).map(([key, preset]) => `<option value="${key}" ${(threshold.sound || "soft_chime") === key ? "selected" : ""}>${preset.label}</option>`).join("")}</select></label><button type="button" data-action="preview-sound" aria-label="Прослушать выбранный звук">▶ Прослушать</button></div></div>`).join("")}
         <button type="button" class="add" data-action="add">+ Добавить порог</button><p class="note">Состояние датчика обновляется автоматически из Home Assistant.</p>
         </div>
-        ${isLeak ? `<div class="leak-settings"><p class="heading">Состояние протечки</p><p class="help">Для датчика класса moisture: off — сухо, on — обнаружена вода.</p><label class="field">Датчик батареи (необязательно)<input data-field="battery_entity" type="text" list="cf-battery-entities" value="${escapeHtml(c.battery_entity || "")}" placeholder="sensor.water_leak_battery"><datalist id="cf-battery-entities"></datalist></label><div class="grid">${field("Надпись: сухо", "dry_text", c.dry_text || "Сухо — протечки нет")}${field("Надпись: протечка", "wet_text", c.wet_text || "Протечка обнаружена")}</div><div class="grid">${field("Цвет: сухо", "base_color", color(c.base_color), "color")}${field("Цвет: протечка", "leak_color", color(c.leak_color, "#ff536f"), "color")}</div><label class="check"><input type="checkbox" data-field="leak_invert" ${c.leak_invert ? "checked" : ""}> Инвертировать on/off</label><label class="check"><input type="checkbox" data-field="leak_alert" ${c.leak_alert !== false ? "checked" : ""}> Мигать при протечке</label><label class="check"><input type="checkbox" data-field="leak_sound_enabled" ${c.leak_sound_enabled ? "checked" : ""}> Звуковое оповещение при протечке</label><div class="sound-choice"><label class="field">Звук<select data-field="leak_sound">${Object.entries(SOUNDS).map(([key, preset]) => `<option value="${key}" ${(c.leak_sound || "soft_chime") === key ? "selected" : ""}>${preset.label}</option>`).join("")}</select></label><button type="button" data-action="preview-leak-sound">▶ Прослушать</button></div></div>` : ""}
+        ${isLeak ? `<div class="leak-settings"><p class="heading">Состояние протечки</p><p class="help">Основной датчик используется автоматически. Допустимы on/off, true/false и 1/0. При необходимости можно выбрать отдельный источник состояния.</p><label class="field">Источник состояния протечки (необязательно)<input data-field="state_entity" type="text" list="cf-state-entities" value="${escapeHtml(c.state_entity || "")}" placeholder="${escapeHtml(c.entity || "binary_sensor.water_leak")}"><datalist id="cf-state-entities"></datalist></label><div class="state-info" data-state-info></div><details class="state-debug"><summary>Данные датчика и связь</summary><pre data-state-attributes></pre></details><label class="field">Датчик батареи (необязательно)<input data-field="battery_entity" type="text" list="cf-battery-entities" value="${escapeHtml(c.battery_entity || "")}" placeholder="sensor.water_leak_battery"><datalist id="cf-battery-entities"></datalist></label><div class="grid">${field("Надпись: сухо", "dry_text", c.dry_text || "Сухо — протечки нет")}${field("Надпись: протечка", "wet_text", c.wet_text || "Протечка обнаружена")}</div><div class="grid">${field("Текст в норме", "dry_message", c.dry_message || "")}${field("Текст оповещения", "wet_message", c.wet_message ?? "Обнаружена вода")}</div><div class="grid">${field("Цвет: сухо", "base_color", color(c.base_color), "color")}${field("Цвет: протечка", "leak_color", color(c.leak_color, "#ff536f"), "color")}</div><label class="field">Стиль индикатора<select data-field="style">${styleOptions}</select></label><label class="field ring-field">Толщина кольца (0–10)<output data-ring-output>${c.ring_thickness ?? 2}</output><input data-field="ring_thickness" type="range" min="0" max="10" step="1" value="${escapeHtml(c.ring_thickness ?? 2)}"></label><label class="check"><input type="checkbox" data-field="leak_invert" ${c.leak_invert ? "checked" : ""}> Инвертировать состояние</label><label class="check"><input type="checkbox" data-field="leak_alert" ${c.leak_alert !== false ? "checked" : ""}> Мигать карточкой при протечке</label><label class="check"><input type="checkbox" data-field="leak_blink_icon" ${c.leak_blink_icon ? "checked" : ""}> Мигать иконкой при протечке</label><label class="check"><input type="checkbox" data-field="leak_blink_message" ${c.leak_blink_message ? "checked" : ""}> Мигать текстом оповещения</label><label class="check"><input type="checkbox" data-field="leak_sound_enabled" ${c.leak_sound_enabled ? "checked" : ""}> Звуковое оповещение при протечке</label><div class="sound-choice"><label class="field">Звук<select data-field="leak_sound">${Object.entries(SOUNDS).map(([key, preset]) => `<option value="${key}" ${(c.leak_sound || "soft_chime") === key ? "selected" : ""}>${preset.label}</option>`).join("")}</select></label><button type="button" data-action="preview-leak-sound">▶ Прослушать</button></div></div>` : ""}
       </div>`;
       this._renderEntities();
+      this._renderStateInfo();
     }
 
     connectedCallback() {
@@ -387,6 +413,7 @@
         this._config.entity = Object.keys(this._hass?.states || {}).find(value === "leak" ? isLeakEntity : isNumericEntity) || this._config.entity;
         this._render();
       }
+      if (["entity", "state_entity", "battery_entity", "leak_invert"].includes(key)) this._renderStateInfo();
       this._emit();
     }
 
