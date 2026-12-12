@@ -173,3 +173,13 @@ test('visual editor stores ring thickness as a number', () => {
   editor._change({ target: { dataset: { field: 'ring_thickness' }, type: 'range', value: '7', closest: () => null } });
   assert.equal(editor.lastEvent.detail.config.ring_thickness, 7);
 });
+
+test('temperature detail shows sensor value and Celsius instead of scale percent', () => {
+  const Card = elements.get('card-future');
+  const card = new Card();
+  card.setConfig({ entity: 'sensor.room_temperature', min: 0, max: 60 });
+  card.hass = { states: { 'sensor.room_temperature': { state: '25', attributes: { unit_of_measurement: '°C' } } } };
+  assert.match(card.shadowRoot.innerHTML, /--progress:42%/);
+  assert.match(card.shadowRoot.innerHTML, /<div class="detail-head"><strong>25<small>°C<\/small><\/strong>/);
+  assert.doesNotMatch(card.shadowRoot.innerHTML, /<div class="detail-head"><strong>42<small>%<\/small><\/strong>/);
+});
