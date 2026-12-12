@@ -238,6 +238,32 @@ test('editor offers leak mode and suggests moisture binary sensors', () => {
   assert.equal(suggestion.config.mode, 'leak');
 });
 
+test('leak battery warns below 30%, blinks below 20%, and handles zero and unknown', () => {
+  const Card = elements.get('card-future');
+  const card = new Card();
+  const leakId = 'binary_sensor.kitchen_leak';
+  const batteryId = 'sensor.kitchen_leak_battery';
+  card.setConfig({ entity: leakId, mode: 'leak', battery_entity: batteryId });
+  const leak = { state: 'off', attributes: {} };
+  const setBattery = (state) => {
+    card.hass = { states: { [leakId]: leak, [batteryId]: { state } } };
+    return card.shadowRoot.innerHTML;
+  };
+  assert.match(setBattery('30'), /<span class="battery"[^>]*>30%<\/span>/);
+  assert.match(setBattery('29.9'), /<span class="battery battery-low"/);
+  assert.match(setBattery('20'), /<span class="battery battery-low"[^>]*>20%<\/span>/);
+  assert.match(setBattery('19.9'), /<span class="battery battery-critical"/);
+  assert.match(setBattery('0'), /<span class="battery battery-critical"[^>]*>0%<\/span>/);
+  assert.doesNotMatch(setBattery('unavailable'), /<span class="battery/);
+  card.hass = { states: { [leakId]: { state: 'off', attributes: { battery_level: 18 } } } };
+  assert.match(card.shadowRoot.innerHTML, /<span class="battery battery-critical"[^>]*>18%<\/span>/);
+
+  let renders = 0;
+  card._render = () => { renders += 1; };
+  card.hass = { ...card._hass, states: { ...card._hass.states, 'sensor.unrelated': { state: 'on' } } };
+  assert.equal(renders, 0, 'unrelated updates do not reset the animation');
+});
+
 test('leak card reads a selected boolean source and applies its own alert settings', () => {
   const Card = elements.get('card-future');
   const card = new Card();

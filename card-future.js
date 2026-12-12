@@ -173,12 +173,15 @@
     .gauge.halo .gauge-core{box-shadow:0 0 0 7px color-mix(in srgb,var(--accent) 10%,transparent),0 0 0 13px color-mix(in srgb,var(--accent) 8%,transparent),inset 0 0 22px color-mix(in srgb,var(--accent) 14%,transparent)}
     .gauge.ring:before,.gauge.ring:after{display:none}.gauge.ring .gauge-core{box-shadow:inset 0 0 14px #082b39}
     .leak-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.leak-card .title{flex:1;min-width:0;font-style:italic;text-transform:uppercase;letter-spacing:.6px;color:var(--accent);margin-bottom:0}.leak-main{display:flex;align-items:center;gap:20px;margin-top:5px}.leak-gauge{width:188px;height:188px}.leak-gauge .track{display:none}.leak-gauge.ring .track,.leak-gauge.arc .track,.leak-gauge.orbit .track{display:block}.leak-card.ring-zero .track{display:none}.leak-gauge .gauge-core{inset:18px;background:radial-gradient(circle at 35% 30%,#08245a,#020d34 75%);box-shadow:inset 0 0 18px color-mix(in srgb,var(--accent) 14%,transparent)}.leak-icon{position:relative;z-index:1;width:103px;height:103px;color:var(--accent)}.leak-icon svg{width:100%;height:100%;fill:currentColor}.leak-gauge.blink-icon .leak-icon{animation:value-pulse 1.1s steps(2,end) infinite}.leak-detail{flex:1;min-width:0;display:flex;flex-direction:column;gap:13px}.leak-live{align-self:flex-end;font-size:11px;color:#a1c5ce;letter-spacing:1px}.leak-live i{display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent)}.leak-state{font-size:20px;font-weight:700;font-style:italic;color:var(--accent);line-height:1.25;overflow-wrap:anywhere}.leak-state svg{width:22px;height:22px;vertical-align:-5px;margin-right:7px;fill:none;stroke:currentColor;stroke-width:2}.leak-segments{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;border-top:2px solid var(--accent);padding-top:4px}.leak-segments i{height:17px;background:color-mix(in srgb,var(--accent) 21%,#00202a)}.leak-card.is-wet .leak-segments i{background:color-mix(in srgb,var(--accent) 80%,#00202a);box-shadow:0 0 7px color-mix(in srgb,var(--accent) 35%,transparent)}.leak-message{color:var(--accent);font-size:11px;overflow-wrap:anywhere}.leak-card .sound-button{align-self:flex-start;margin-top:0}.leak-card .bottom{margin-top:10px}
-    .battery{position:relative;display:inline-flex;justify-content:center;align-items:center;min-width:50px;height:25px;padding:0 5px;border:1px solid #287345;border-radius:3px;background:linear-gradient(90deg,var(--battery-color) var(--battery-level),#103326 var(--battery-level));color:#fff;font-size:10px;font-weight:700;box-shadow:0 0 8px #1ca65e33;white-space:nowrap}.battery:after{content:"";position:absolute;right:-4px;top:7px;width:3px;height:9px;background:#6a8d76;border-radius:0 2px 2px 0}
+    .battery{--battery-color:#37d477;position:relative;display:inline-flex;justify-content:center;align-items:center;min-width:50px;height:25px;padding:0 5px;border:1px solid var(--battery-color);border-radius:3px;background:linear-gradient(90deg,color-mix(in srgb,var(--battery-color) 35%,#051824) var(--battery-level),color-mix(in srgb,var(--battery-color) 15%,#051824) var(--battery-level));color:var(--battery-color);font-size:10px;font-weight:700;box-shadow:0 0 8px color-mix(in srgb,var(--battery-color) 25%,transparent);white-space:nowrap}.battery:after{content:"";position:absolute;right:-4px;top:50%;transform:translateY(-50%);width:3px;height:9px;background:currentColor;border-radius:0 2px 2px 0}
+    .battery-low{--battery-color:#ffad43}
+    .battery-critical{--battery-color:#ff536f;animation:battery-pulse 1s ease-in-out infinite}
+    @keyframes battery-pulse{50%{opacity:.45;box-shadow:0 0 2px var(--battery-color)}}
     @container(max-width:420px){.leak-card .title{font-size:17px}.leak-main{gap:9px}.leak-gauge{width:138px;height:138px}.leak-icon{width:76px;height:76px}.leak-detail{gap:9px}.leak-state{font-size:15px}.leak-segments i{height:12px}.battery{min-width:42px;height:21px;font-size:9px}}
     @container(max-width:320px){.leak-gauge{width:112px;height:112px}.leak-icon{width:61px;height:61px}.leak-state{font-size:13px}.leak-live{font-size:9px}.leak-segments i{height:9px}}
     @container(max-width:420px){ha-card{padding:17px 17px 9px}.title{font-size:18px}.main{gap:10px}.gauge{width:142px;height:142px}.number{font-size:34px}.number small{font-size:14px}.caption{font-size:7px;margin-top:8px}.detail strong{font-size:26px}.detail strong small{font-size:12px}.signal{font-size:8px;letter-spacing:1px;gap:5px}.signal-label{padding:4px}.live{font-size:9px}.bar{margin-top:11px}.status-block{margin-top:14px;padding:8px 4px;min-height:54px}.status{font-size:9px}.message{font-size:10px;margin-top:9px}}
     @container(max-width:320px){.gauge{width:116px;height:116px}.number{font-size:28px}.signal-label{display:none}.detail strong{font-size:22px}.range{font-size:9px}.title{font-size:16px}}
-    @media(prefers-reduced-motion:reduce){.blink-value .number,.blink-icon .leak-icon,.alert,.alert-message{animation:none}}
+    @media(prefers-reduced-motion:reduce){.blink-value .number,.blink-icon .leak-icon,.alert,.alert-message,.battery-critical{animation:none}}
   `;
 
   class CardFuture extends HTMLElement {
@@ -210,9 +213,12 @@
     }
 
     set hass(hass) {
+      const previousHass = this._hass;
       this._hass = hass;
       if (this._config) {
         if (this._config.mode === "leak") {
+          const { entity, state_entity, battery_entity } = this._config;
+          if (this._hasSeenHass && [entity, state_entity, battery_entity].every((id) => previousHass?.states?.[id] === hass?.states?.[id])) return;
           const state = leakState(hass?.states?.[this._config.state_entity || this._config.entity]?.state, this._config.leak_invert);
           if (this._hasSeenHass && state === "wet" && this._lastLeakState !== "wet" && this._config.leak_sound_enabled && this._soundArmed) {
             playSound(this._config.leak_sound);
@@ -295,14 +301,20 @@
       const status = !available ? "Нет данных" : wet ? config.wet_text : config.dry_text;
       const message = available ? wet ? config.wet_message : config.dry_message : stateEntity ? `Состояние датчика: ${stateEntity.state}` : `Сущность не найдена: ${config.state_entity || config.entity}`;
       const batteryEntity = config.battery_entity ? this._hass?.states?.[config.battery_entity] : null;
-      const rawBattery = batteryEntity && Number.isFinite(Number(batteryEntity.state)) ? batteryEntity.state : entity?.attributes?.battery_level ?? entity?.attributes?.battery;
-      const battery = rawBattery === undefined || rawBattery === null || rawBattery === "" || !Number.isFinite(Number(rawBattery)) ? null : Math.round(clamp(Number(rawBattery), 0, 100));
-      const batteryColor = battery === null ? "#37d477" : battery < 15 ? "#ff536f" : battery < 30 ? "#ffad43" : "#37d477";
+      const battery = numberOr(batteryEntity?.state, null) ?? numberOr(entity?.attributes?.battery_level ?? entity?.attributes?.battery, null);
+      let batteryBadge = "";
+      if (battery !== null && battery >= 0 && battery <= 100) {
+        const level = Math.floor(battery);
+        const critical = level < 20;
+        const low = level < 30;
+        const label = `${critical ? "Критически низкий заряд. " : low ? "Низкий заряд. " : ""}Заряд батареи ${level}%`;
+        batteryBadge = `<span class="battery${critical ? " battery-critical" : low ? " battery-low" : ""}" style="--battery-level:${battery}%" title="${label}" aria-label="${label}">${level}%</span>`;
+      }
       const canOpen = Boolean(this._hass && (stateEntity || entity));
       const faucet = `<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="43" cy="24" r="5"/><circle cx="60" cy="21" r="5"/><circle cx="77" cy="24" r="5"/><rect x="55" y="26" width="10" height="24" rx="3"/><rect x="43" y="45" width="35" height="11" rx="5"/><path d="M42 50H28c-12 0-20 9-20 21v8h17v-8c0-3 2-5 5-5h10c5 8 13 12 22 12 14 0 23-9 26-21h7v12h15V52H87c-4-5-11-8-19-8H42z"/><path d="M16 88c-6 9-10 15-10 20a10 10 0 0 0 20 0c0-5-4-11-10-20z"/></svg>`;
       const drop = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C9 7 5 11 5 15a7 7 0 0 0 14 0c0-4-4-8-7-13z"/>${wet ? "" : '<path d="M3 3l18 18"/>'}</svg>`;
-      this.shadowRoot.innerHTML = `<style>${CARD_CSS}</style><ha-card class="leak-card ${wet ? "is-wet " : ""}${alert ? "alert " : ""}${canOpen ? "clickable " : ""}${config.ring_thickness === 0 ? "ring-zero" : ""}" style="--accent:${accent};--progress:${wet ? 100 : 0}%;--arc-progress:${wet ? 270 : 0}deg;--ring-inner:${72 - config.ring_thickness * 2}%;--ring-inner-solid:${73 - config.ring_thickness * 2}%;${battery === null ? "" : `--battery-level:${battery}%;--battery-color:${batteryColor};`}" ${canOpen ? 'tabindex="0" role="button"' : ""} aria-label="${escapeHtml(name)}: ${escapeHtml(status)}">
-        <div class="leak-top"><div class="title">${escapeHtml(name)}</div>${battery === null ? "" : `<span class="battery" aria-label="Заряд батареи ${battery}%">${battery}%</span>`}</div>
+      this.shadowRoot.innerHTML = `<style>${CARD_CSS}</style><ha-card class="leak-card ${wet ? "is-wet " : ""}${alert ? "alert " : ""}${canOpen ? "clickable " : ""}${config.ring_thickness === 0 ? "ring-zero" : ""}" style="--accent:${accent};--progress:${wet ? 100 : 0}%;--arc-progress:${wet ? 270 : 0}deg;--ring-inner:${72 - config.ring_thickness * 2}%;--ring-inner-solid:${73 - config.ring_thickness * 2}%;" ${canOpen ? 'tabindex="0" role="button"' : ""} aria-label="${escapeHtml(name)}: ${escapeHtml(status)}">
+        <div class="leak-top"><div class="title">${escapeHtml(name)}</div>${batteryBadge}</div>
         <div class="leak-main"><div class="gauge leak-gauge ${config.style} ${wet && config.leak_blink_icon ? "blink-icon" : ""}"><div class="track"></div><div class="gauge-core"></div><span class="leak-icon">${faucet}</span></div><div class="leak-detail"><span class="leak-live"><i></i>${available ? "LIVE" : "НЕТ ДАННЫХ"}</span><div class="leak-state" ${alert ? 'role="alert"' : ""}>${drop}${escapeHtml(status)}</div><div class="leak-segments" aria-hidden="true">${"<i></i>".repeat(12)}</div>${message ? `<div class="leak-message ${wet && config.leak_blink_message ? "alert-message" : ""}" ${wet ? 'role="alert"' : ""}>${escapeHtml(message)}</div>` : ""}${config.leak_sound_enabled ? `<button class="sound-button" type="button" aria-pressed="${this._soundArmed}">${this._soundArmed ? "♫ Звук включён" : "♪ Включить звук"}</button>` : ""}</div></div><div class="bottom"></div>
       </ha-card>`;
       const soundButton = this.shadowRoot.querySelector(".sound-button");
