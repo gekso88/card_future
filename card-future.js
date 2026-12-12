@@ -66,6 +66,23 @@
     return wet !== invert ? "wet" : "dry";
   }
 
+  function telemetryIds(config) {
+    const source = (config.mode === "leak" && config.state_entity) || config.entity;
+    const radio = /\.(esp_receiver_[a-f0-9]+_\d+)_/.exec(source)?.[1];
+    return {
+      source,
+      battery: config.battery_entity || (radio ? `sensor.${radio}_battery` : undefined),
+      connection: config.connection_entity || (radio ? `binary_sensor.${radio}_connection` : undefined),
+    };
+  }
+
+  function batteryBadge(value) {
+    const level = value !== null && value >= 0 && value <= 100 ? Math.floor(value) : null;
+    const modifier = level === null ? "unknown" : level < 20 ? "critical" : level < 30 ? "low" : "";
+    const label = level === null ? "Заряд батареи неизвестен" : `Заряд батареи ${level}%${modifier === "critical" ? " · критически низкий" : modifier === "low" ? " · низкий" : ""}`;
+    return `<span class="battery${modifier ? ` battery-${modifier}` : ""}" style="--battery-level:${level === null ? 0 : value}%" title="${label}" aria-label="${label}">${level === null ? "—" : `${level}%`}</span>`;
+  }
+
   function normalizeConfig(config) {
     if (!config || typeof config.entity !== "string" || !config.entity.trim()) throw new Error("Card Future: укажите entity датчика.");
     if (!Array.isArray(config.thresholds || DEFAULT_THRESHOLDS)) throw new Error("Card Future: thresholds должен быть списком.");
@@ -100,6 +117,8 @@
       dry_message: String(config.dry_message ?? ""),
       wet_message: String(config.wet_message ?? "Обнаружена вода"),
       state_entity: String(config.state_entity || "").trim(),
+      battery_entity: String(config.battery_entity || "").trim(),
+      connection_entity: String(config.connection_entity || "").trim(),
       leak_invert: Boolean(config.leak_invert),
       leak_alert: config.leak_alert !== false,
       leak_blink_icon: Boolean(config.leak_blink_icon),
@@ -175,6 +194,7 @@
     .leak-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.leak-card .title{flex:1;min-width:0;font-style:italic;text-transform:uppercase;letter-spacing:.6px;color:var(--accent);margin-bottom:0}.leak-main{display:flex;align-items:center;gap:20px;margin-top:5px}.leak-gauge{width:188px;height:188px}.leak-gauge .track{display:none}.leak-gauge.ring .track,.leak-gauge.arc .track,.leak-gauge.orbit .track{display:block}.leak-card.ring-zero .track{display:none}.leak-gauge .gauge-core{inset:18px;background:radial-gradient(circle at 35% 30%,#08245a,#020d34 75%);box-shadow:inset 0 0 18px color-mix(in srgb,var(--accent) 14%,transparent)}.leak-icon{position:relative;z-index:1;width:103px;height:103px;color:var(--accent)}.leak-icon svg{width:100%;height:100%;fill:currentColor}.leak-gauge.blink-icon .leak-icon{animation:value-pulse 1.1s steps(2,end) infinite}.leak-detail{flex:1;min-width:0;display:flex;flex-direction:column;gap:13px}.leak-live{align-self:flex-end;font-size:11px;color:#a1c5ce;letter-spacing:1px}.leak-live i{display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent)}.leak-state{font-size:20px;font-weight:700;font-style:italic;color:var(--accent);line-height:1.25;overflow-wrap:anywhere}.leak-state svg{width:22px;height:22px;vertical-align:-5px;margin-right:7px;fill:none;stroke:currentColor;stroke-width:2}.leak-segments{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;border-top:2px solid var(--accent);padding-top:4px}.leak-segments i{height:17px;background:color-mix(in srgb,var(--accent) 21%,#00202a)}.leak-card.is-wet .leak-segments i{background:color-mix(in srgb,var(--accent) 80%,#00202a);box-shadow:0 0 7px color-mix(in srgb,var(--accent) 35%,transparent)}.leak-message{color:var(--accent);font-size:11px;overflow-wrap:anywhere}.leak-card .sound-button{align-self:flex-start;margin-top:0}.leak-card .bottom{margin-top:10px}
     .battery{--battery-color:#37d477;position:relative;display:inline-flex;justify-content:center;align-items:center;min-width:50px;height:25px;padding:0 5px;border:1px solid var(--battery-color);border-radius:3px;background:linear-gradient(90deg,color-mix(in srgb,var(--battery-color) 35%,#051824) var(--battery-level),color-mix(in srgb,var(--battery-color) 15%,#051824) var(--battery-level));color:var(--battery-color);font-size:10px;font-weight:700;box-shadow:0 0 8px color-mix(in srgb,var(--battery-color) 25%,transparent);white-space:nowrap}.battery:after{content:"";position:absolute;right:-4px;top:50%;transform:translateY(-50%);width:3px;height:9px;background:currentColor;border-radius:0 2px 2px 0}
     .battery-low{--battery-color:#ffad43}
+    .battery-unknown{--battery-color:#91a6ad}
     .battery-critical{--battery-color:#ff536f;animation:battery-pulse 1s ease-in-out infinite}
     @keyframes battery-pulse{50%{opacity:.45;box-shadow:0 0 2px var(--battery-color)}}
     @container(max-width:420px){.leak-card .title{font-size:17px}.leak-main{gap:9px}.leak-gauge{width:138px;height:138px}.leak-icon{width:76px;height:76px}.leak-detail{gap:9px}.leak-state{font-size:15px}.leak-segments i{height:12px}.battery{min-width:42px;height:21px;font-size:9px}}
@@ -182,6 +202,10 @@
     @container(max-width:420px){ha-card{padding:17px 17px 9px}.title{font-size:18px}.main{gap:10px}.gauge{width:142px;height:142px}.number{font-size:34px}.number small{font-size:14px}.caption{font-size:7px;margin-top:8px}.detail strong{font-size:26px}.detail strong small{font-size:12px}.signal{font-size:8px;letter-spacing:1px;gap:5px}.signal-label{padding:4px}.live{font-size:9px}.bar{margin-top:11px}.status-block{margin-top:14px;padding:8px 4px;min-height:54px}.status{font-size:9px}.message{font-size:10px;margin-top:9px}}
     @container(max-width:320px){.gauge{width:116px;height:116px}.number{font-size:28px}.signal-label{display:none}.detail strong{font-size:22px}.range{font-size:9px}.title{font-size:16px}}
     @media(prefers-reduced-motion:reduce){.blink-value .number,.blink-icon .leak-icon,.alert,.alert-message,.battery-critical{animation:none}}
+    .telemetry{display:inline-flex;align-items:center;gap:9px;white-space:nowrap;padding-right:3px}.leak-detail>.telemetry{align-self:flex-end}.telemetry .battery{min-width:33px;height:15px;padding:0 3px;font-size:9px}.telemetry .battery:after{height:6px}
+    .network{display:inline-flex;color:#38dc9c}.network.offline{color:#ff536f}.network svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+    .packet-age{display:block;margin-top:5px;color:#91bac5;font-size:10px;font-variant-numeric:tabular-nums;text-align:right}
+    @container(max-width:360px){.detail-head{flex-wrap:wrap;gap:5px}}
   `;
 
   class CardFuture extends HTMLElement {
@@ -204,6 +228,13 @@
     static getConfigElement() { return document.createElement(EDITOR_TAG); }
     getCardSize() { return 3; }
 
+    connectedCallback() {
+      this._updatePacketAge();
+      this._ageTimer = setInterval(() => this._updatePacketAge(), 500);
+    }
+
+    disconnectedCallback() { clearInterval(this._ageTimer); }
+
     setConfig(config) {
       this._config = normalizeConfig(config);
       this._hasSeenHass = false;
@@ -216,9 +247,10 @@
       const previousHass = this._hass;
       this._hass = hass;
       if (this._config) {
+        const { entity } = this._config;
+        const ids = telemetryIds(this._config);
+        if (this._hasSeenHass && [entity, ids.source, ids.battery, ids.connection].every((id) => previousHass?.states?.[id] === hass?.states?.[id])) return;
         if (this._config.mode === "leak") {
-          const { entity, state_entity, battery_entity } = this._config;
-          if (this._hasSeenHass && [entity, state_entity, battery_entity].every((id) => previousHass?.states?.[id] === hass?.states?.[id])) return;
           const state = leakState(hass?.states?.[this._config.state_entity || this._config.entity]?.state, this._config.leak_invert);
           if (this._hasSeenHass && state === "wet" && this._lastLeakState !== "wet" && this._config.leak_sound_enabled && this._soundArmed) {
             playSound(this._config.leak_sound);
@@ -235,6 +267,45 @@
         this._hasSeenHass = true;
       }
       this._render();
+    }
+
+    _telemetry(available) {
+      const config = this._config;
+      const ids = telemetryIds(config);
+      const states = this._hass?.states;
+      const source = states?.[ids.source];
+      const link = states?.[ids.connection];
+      const online = link || config.connection_entity ? link?.state === "on" : available;
+      const battery = numberOr(states?.[ids.battery]?.state, null) ??
+        numberOr(source?.attributes?.battery_level ?? source?.attributes?.battery, null);
+      const packetSource = link || config.connection_entity ? ids.connection : ids.source;
+      if (packetSource !== this._packetSource) {
+        this._packetSource = packetSource;
+        this._packetAt = NaN;
+        this._packetCount = undefined;
+      }
+      const count = link?.attributes?.rf_packet_count;
+      const age = link?.attributes?.rf_packet_age_ms;
+      if (count !== undefined) {
+        if (count === 0) this._packetCount = undefined;
+        else if (count !== this._packetCount && count > 0 && typeof age === "number" && age >= 0) {
+          this._packetCount = count;
+          this._packetAt = Date.parse(link.last_updated) - age;
+        }
+      } else if (online && (link || available)) {
+        const reading = link || source;
+        this._packetAt = Date.parse(reading?.last_reported || reading?.last_updated || "");
+      }
+      const label = online ? "Датчик в сети" : "Нет связи с датчиком";
+      return `<span class="telemetry"><span class="network${online ? "" : " offline"}" role="img" aria-label="${label}" title="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9a14 14 0 0 1 18 0M6 13a9 9 0 0 1 12 0m-9 4a4.5 4.5 0 0 1 6 0m-3 4h.01"/>${online ? "" : '<path d="m3 3 18 18"/>'}</svg></span>${batteryBadge(battery)}</span>`;
+    }
+
+    _updatePacketAge() {
+      const element = this.shadowRoot.querySelector(".packet-age");
+      if (!element) return;
+      const seconds = Math.max(0, Math.floor((Date.now() - this._packetAt) / 1000));
+      const text = Number.isFinite(seconds) ? `Обновлено ${seconds} с назад` : "Обновлено —";
+      if (element.textContent !== text) element.textContent = text;
     }
 
     async _toggleSound() {
@@ -271,11 +342,12 @@
       const hasSound = config.thresholds.some((threshold) => threshold.sound_enabled);
       this.shadowRoot.innerHTML = `<style>${CARD_CSS}</style><ha-card class="${alert ? "alert " : ""}${canOpen ? "clickable " : ""}${config.ring_thickness === 0 ? "ring-zero" : ""}" style="--accent:${reading.color};--progress:${reading.percent}%;--arc-progress:${reading.percent * 2.7}deg;--ring-inner:${72 - config.ring_thickness * 2}%;--ring-inner-solid:${73 - config.ring_thickness * 2}%" ${canOpen ? 'tabindex="0" role="button"' : ""} aria-label="${escapeHtml(name)}: ${escapeHtml(displayValue)} ${escapeHtml(unit)}. ${status}">
         <div class="title">${escapeHtml(name)}</div>
-        <div class="main"><div class="gauge ${config.style} ${blinkValue ? "blink-value" : ""}"><div class="track"></div><div class="gauge-core"></div><div class="reading"><span class="number">${escapeHtml(displayValue)}<small>${escapeHtml(unit)}</small></span><span class="caption">ТЕКУЩЕЕ</span></div></div><div class="detail"><div class="detail-head"><strong>${escapeHtml(displayValue)}<small>${escapeHtml(unit)}</small></strong><span class="signal"><span class="signal-label">${escapeHtml(config.label || "SENSOR / LIVE")}</span><span class="live"><i></i> LIVE</span></span></div><span class="bar"><i></i></span><span class="range">${config.min} — ${config.max} ${escapeHtml(unit)}</span><div class="status-block"><span class="status"><i></i>${status}</span>
+        <div class="main"><div class="gauge ${config.style} ${blinkValue ? "blink-value" : ""}"><div class="track"></div><div class="gauge-core"></div><div class="reading"><span class="number">${escapeHtml(displayValue)}<small>${escapeHtml(unit)}</small></span><span class="caption">ТЕКУЩЕЕ</span></div></div><div class="detail"><div class="detail-head"><strong>${escapeHtml(displayValue)}<small>${escapeHtml(unit)}</small></strong>${this._telemetry(reading.available)}</div>${config.label && config.label !== "SENSOR / LIVE" ? `<span class="signal-label">${escapeHtml(config.label)}</span>` : ""}<span class="bar"><i></i></span><span class="range">${config.min} — ${config.max} ${escapeHtml(unit)}</span><div class="status-block"><span class="status"><i></i>${status}</span>
         ${message ? `<div class="message ${alert ? "alert-message" : ""}" ${alert ? 'role="alert"' : ""}>${escapeHtml(message)}</div>` : ""}
         ${!reading.available ? `<div class="message unavailable">${entity ? "Датчик недоступен или его значение не число" : "Сущность не найдена: " + escapeHtml(config.entity)}</div>` : ""}
-        ${hasSound ? `<button class="sound-button" type="button" aria-pressed="${this._soundArmed}" title="${this._soundArmed ? "Выключить звук" : "Включить звуковые оповещения"}">${this._soundArmed ? "♫ Звук включён" : "♪ Включить звук"}</button>` : ""}</div></div></div><div class="bottom"></div>
+        ${hasSound ? `<button class="sound-button" type="button" aria-pressed="${this._soundArmed}" title="${this._soundArmed ? "Выключить звук" : "Включить звуковые оповещения"}">${this._soundArmed ? "♫ Звук включён" : "♪ Включить звук"}</button>` : ""}</div></div></div><div class="bottom"></div><small class="packet-age"></small>
       </ha-card>`;
+      this._updatePacketAge();
       const soundButton = this.shadowRoot.querySelector(".sound-button");
       if (soundButton) {
         soundButton.addEventListener("click", (event) => { event.stopPropagation(); void this._toggleSound(); });
@@ -300,23 +372,14 @@
       const name = config.name || entity?.attributes?.friendly_name || config.entity;
       const status = !available ? "Нет данных" : wet ? config.wet_text : config.dry_text;
       const message = available ? wet ? config.wet_message : config.dry_message : stateEntity ? `Состояние датчика: ${stateEntity.state}` : `Сущность не найдена: ${config.state_entity || config.entity}`;
-      const batteryEntity = config.battery_entity ? this._hass?.states?.[config.battery_entity] : null;
-      const battery = numberOr(batteryEntity?.state, null) ?? numberOr(entity?.attributes?.battery_level ?? entity?.attributes?.battery, null);
-      let batteryBadge = "";
-      if (battery !== null && battery >= 0 && battery <= 100) {
-        const level = Math.floor(battery);
-        const critical = level < 20;
-        const low = level < 30;
-        const label = `${critical ? "Критически низкий заряд. " : low ? "Низкий заряд. " : ""}Заряд батареи ${level}%`;
-        batteryBadge = `<span class="battery${critical ? " battery-critical" : low ? " battery-low" : ""}" style="--battery-level:${battery}%" title="${label}" aria-label="${label}">${level}%</span>`;
-      }
       const canOpen = Boolean(this._hass && (stateEntity || entity));
       const faucet = `<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="43" cy="24" r="5"/><circle cx="60" cy="21" r="5"/><circle cx="77" cy="24" r="5"/><rect x="55" y="26" width="10" height="24" rx="3"/><rect x="43" y="45" width="35" height="11" rx="5"/><path d="M42 50H28c-12 0-20 9-20 21v8h17v-8c0-3 2-5 5-5h10c5 8 13 12 22 12 14 0 23-9 26-21h7v12h15V52H87c-4-5-11-8-19-8H42z"/><path d="M16 88c-6 9-10 15-10 20a10 10 0 0 0 20 0c0-5-4-11-10-20z"/></svg>`;
       const drop = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C9 7 5 11 5 15a7 7 0 0 0 14 0c0-4-4-8-7-13z"/>${wet ? "" : '<path d="M3 3l18 18"/>'}</svg>`;
       this.shadowRoot.innerHTML = `<style>${CARD_CSS}</style><ha-card class="leak-card ${wet ? "is-wet " : ""}${alert ? "alert " : ""}${canOpen ? "clickable " : ""}${config.ring_thickness === 0 ? "ring-zero" : ""}" style="--accent:${accent};--progress:${wet ? 100 : 0}%;--arc-progress:${wet ? 270 : 0}deg;--ring-inner:${72 - config.ring_thickness * 2}%;--ring-inner-solid:${73 - config.ring_thickness * 2}%;" ${canOpen ? 'tabindex="0" role="button"' : ""} aria-label="${escapeHtml(name)}: ${escapeHtml(status)}">
-        <div class="leak-top"><div class="title">${escapeHtml(name)}</div>${batteryBadge}</div>
-        <div class="leak-main"><div class="gauge leak-gauge ${config.style} ${wet && config.leak_blink_icon ? "blink-icon" : ""}"><div class="track"></div><div class="gauge-core"></div><span class="leak-icon">${faucet}</span></div><div class="leak-detail"><span class="leak-live"><i></i>${available ? "LIVE" : "НЕТ ДАННЫХ"}</span><div class="leak-state" ${alert ? 'role="alert"' : ""}>${drop}${escapeHtml(status)}</div><div class="leak-segments" aria-hidden="true">${"<i></i>".repeat(12)}</div>${message ? `<div class="leak-message ${wet && config.leak_blink_message ? "alert-message" : ""}" ${wet ? 'role="alert"' : ""}>${escapeHtml(message)}</div>` : ""}${config.leak_sound_enabled ? `<button class="sound-button" type="button" aria-pressed="${this._soundArmed}">${this._soundArmed ? "♫ Звук включён" : "♪ Включить звук"}</button>` : ""}</div></div><div class="bottom"></div>
+        <div class="leak-top"><div class="title">${escapeHtml(name)}</div></div>
+        <div class="leak-main"><div class="gauge leak-gauge ${config.style} ${wet && config.leak_blink_icon ? "blink-icon" : ""}"><div class="track"></div><div class="gauge-core"></div><span class="leak-icon">${faucet}</span></div><div class="leak-detail">${this._telemetry(available)}<div class="leak-state" ${alert ? 'role="alert"' : ""}>${drop}${escapeHtml(status)}</div><div class="leak-segments" aria-hidden="true">${"<i></i>".repeat(12)}</div>${message ? `<div class="leak-message ${wet && config.leak_blink_message ? "alert-message" : ""}" ${wet ? 'role="alert"' : ""}>${escapeHtml(message)}</div>` : ""}${config.leak_sound_enabled ? `<button class="sound-button" type="button" aria-pressed="${this._soundArmed}">${this._soundArmed ? "♫ Звук включён" : "♪ Включить звук"}</button>` : ""}</div></div><div class="bottom"></div><small class="packet-age"></small>
       </ha-card>`;
+      this._updatePacketAge();
       const soundButton = this.shadowRoot.querySelector(".sound-button");
       if (soundButton) {
         soundButton.addEventListener("click", (event) => { event.stopPropagation(); void this._toggleSound(); });
@@ -384,8 +447,10 @@
         <label class="field">Тип карточки<select data-field="mode"><option value="numeric" ${!isLeak ? "selected" : ""}>Числовой показатель</option><option value="leak" ${isLeak ? "selected" : ""}>Датчик протечки воды</option></select></label>
         <label class="field">Сущность *<input data-field="entity" type="text" list="cf-entities" value="${escapeHtml(c.entity || "")}" placeholder="${isLeak ? "binary_sensor.water_leak" : "sensor.soil_moisture"}" required><datalist id="cf-entities"></datalist></label>
         ${field("Название (необязательно)", "name", c.name)}
+        <label class="field">Датчик батареи (необязательно)<input data-field="battery_entity" type="text" list="cf-battery-entities" value="${escapeHtml(c.battery_entity || "")}" placeholder="Автоматически"><datalist id="cf-battery-entities"></datalist></label>
+        ${field("Датчик связи (необязательно)", "connection_entity", c.connection_entity, "text", 'list="cf-state-entities" placeholder="Автоматически"')}<datalist id="cf-state-entities"></datalist>
         <div class="numeric-settings" ${isLeak ? "hidden" : ""}>
-        <div class="grid">${field("Единица (авто из датчика)", "unit", c.unit)}${field("Метка", "label", c.label || "SENSOR / LIVE")}</div>
+        <div class="grid">${field("Единица (авто из датчика)", "unit", c.unit)}${field("Метка", "label", c.label || "")}</div>
         <div class="grid">${field("Минимум", "min", c.min ?? 0, "number", 'step="any"')}${field("Максимум", "max", c.max ?? 100, "number", 'step="any"')}</div>
         <div class="grid"><label class="field">Порог срабатывает<select data-field="direction"><option value="below" ${c.direction !== "above" ? "selected" : ""}>Ниже или равно</option><option value="above" ${c.direction === "above" ? "selected" : ""}>Выше или равно</option></select></label><label class="field">Стиль индикатора<select data-field="style"><option value="orbit" ${!c.style || c.style === "orbit" ? "selected" : ""}>Орбита</option><option value="ring" ${c.style === "ring" ? "selected" : ""}>Простое кольцо</option><option value="ticks" ${c.style === "ticks" ? "selected" : ""}>Штрихи</option><option value="dots" ${c.style === "dots" ? "selected" : ""}>Точки</option><option value="arc" ${c.style === "arc" ? "selected" : ""}>Дуга</option><option value="radar" ${c.style === "radar" ? "selected" : ""}>Радар</option><option value="halo" ${c.style === "halo" ? "selected" : ""}>Сияние</option></select></label></div>
         ${field("Обычный цвет", "base_color", color(c.base_color), "color")}
@@ -394,7 +459,7 @@
         ${(c.thresholds || []).map((threshold, index) => `<div class="threshold" data-index="${index}"><div class="threshold-head">Порог ${index + 1}<button type="button" data-action="remove">Удалить</button></div><div class="grid">${field("Значение", "value", threshold.value, "number", 'step="any"')}${field("Цвет", "color", color(threshold.color, "#ffad43"), "color")}</div>${field("Сообщение внутри карточки", "message", threshold.message, "text", 'maxlength="120"')}<label class="check"><input type="checkbox" data-field="alert" ${threshold.alert ? "checked" : ""}> Мигающее предупреждение</label><label class="check"><input type="checkbox" data-field="blink_value" ${threshold.blink_value ? "checked" : ""}> Мигать значению внутри круга</label><label class="check"><input type="checkbox" data-field="sound_enabled" ${threshold.sound_enabled ? "checked" : ""}> Звуковое оповещение</label><div class="sound-choice"><label class="field">Звук<select data-field="sound">${Object.entries(SOUNDS).map(([key, preset]) => `<option value="${key}" ${(threshold.sound || "soft_chime") === key ? "selected" : ""}>${preset.label}</option>`).join("")}</select></label><button type="button" data-action="preview-sound" aria-label="Прослушать выбранный звук">▶ Прослушать</button></div></div>`).join("")}
         <button type="button" class="add" data-action="add">+ Добавить порог</button><p class="note">Состояние датчика обновляется автоматически из Home Assistant.</p>
         </div>
-        ${isLeak ? `<div class="leak-settings"><p class="heading">Состояние протечки</p><p class="help">Основной датчик используется автоматически. Допустимы on/off, true/false и 1/0. При необходимости можно выбрать отдельный источник состояния.</p><label class="field">Источник состояния протечки (необязательно)<input data-field="state_entity" type="text" list="cf-state-entities" value="${escapeHtml(c.state_entity || "")}" placeholder="${escapeHtml(c.entity || "binary_sensor.water_leak")}"><datalist id="cf-state-entities"></datalist></label><div class="state-info" data-state-info></div><details class="state-debug"><summary>Данные датчика и связь</summary><pre data-state-attributes></pre></details><label class="field">Датчик батареи (необязательно)<input data-field="battery_entity" type="text" list="cf-battery-entities" value="${escapeHtml(c.battery_entity || "")}" placeholder="sensor.water_leak_battery"><datalist id="cf-battery-entities"></datalist></label><div class="grid">${field("Надпись: сухо", "dry_text", c.dry_text || "Сухо — протечки нет")}${field("Надпись: протечка", "wet_text", c.wet_text || "Протечка обнаружена")}</div><div class="grid">${field("Текст в норме", "dry_message", c.dry_message || "")}${field("Текст оповещения", "wet_message", c.wet_message ?? "Обнаружена вода")}</div><div class="grid">${field("Цвет: сухо", "base_color", color(c.base_color), "color")}${field("Цвет: протечка", "leak_color", color(c.leak_color, "#ff536f"), "color")}</div><label class="field">Стиль индикатора<select data-field="style">${styleOptions}</select></label><label class="field ring-field">Толщина кольца (0–10)<output data-ring-output>${c.ring_thickness ?? 2}</output><input data-field="ring_thickness" type="range" min="0" max="10" step="1" value="${escapeHtml(c.ring_thickness ?? 2)}"></label><label class="check"><input type="checkbox" data-field="leak_invert" ${c.leak_invert ? "checked" : ""}> Инвертировать состояние</label><label class="check"><input type="checkbox" data-field="leak_alert" ${c.leak_alert !== false ? "checked" : ""}> Мигать карточкой при протечке</label><label class="check"><input type="checkbox" data-field="leak_blink_icon" ${c.leak_blink_icon ? "checked" : ""}> Мигать иконкой при протечке</label><label class="check"><input type="checkbox" data-field="leak_blink_message" ${c.leak_blink_message ? "checked" : ""}> Мигать текстом оповещения</label><label class="check"><input type="checkbox" data-field="leak_sound_enabled" ${c.leak_sound_enabled ? "checked" : ""}> Звуковое оповещение при протечке</label><div class="sound-choice"><label class="field">Звук<select data-field="leak_sound">${Object.entries(SOUNDS).map(([key, preset]) => `<option value="${key}" ${(c.leak_sound || "soft_chime") === key ? "selected" : ""}>${preset.label}</option>`).join("")}</select></label><button type="button" data-action="preview-leak-sound">▶ Прослушать</button></div></div>` : ""}
+        ${isLeak ? `<div class="leak-settings"><p class="heading">Состояние протечки</p><p class="help">Основной датчик используется автоматически. Допустимы on/off, true/false и 1/0. При необходимости можно выбрать отдельный источник состояния.</p><label class="field">Источник состояния протечки (необязательно)<input data-field="state_entity" type="text" list="cf-state-entities" value="${escapeHtml(c.state_entity || "")}" placeholder="${escapeHtml(c.entity || "binary_sensor.water_leak")}"></label><div class="state-info" data-state-info></div><details class="state-debug"><summary>Данные датчика и связь</summary><pre data-state-attributes></pre></details><div class="grid">${field("Надпись: сухо", "dry_text", c.dry_text || "Сухо — протечки нет")}${field("Надпись: протечка", "wet_text", c.wet_text || "Протечка обнаружена")}</div><div class="grid">${field("Текст в норме", "dry_message", c.dry_message || "")}${field("Текст оповещения", "wet_message", c.wet_message ?? "Обнаружена вода")}</div><div class="grid">${field("Цвет: сухо", "base_color", color(c.base_color), "color")}${field("Цвет: протечка", "leak_color", color(c.leak_color, "#ff536f"), "color")}</div><label class="field">Стиль индикатора<select data-field="style">${styleOptions}</select></label><label class="field ring-field">Толщина кольца (0–10)<output data-ring-output>${c.ring_thickness ?? 2}</output><input data-field="ring_thickness" type="range" min="0" max="10" step="1" value="${escapeHtml(c.ring_thickness ?? 2)}"></label><label class="check"><input type="checkbox" data-field="leak_invert" ${c.leak_invert ? "checked" : ""}> Инвертировать состояние</label><label class="check"><input type="checkbox" data-field="leak_alert" ${c.leak_alert !== false ? "checked" : ""}> Мигать карточкой при протечке</label><label class="check"><input type="checkbox" data-field="leak_blink_icon" ${c.leak_blink_icon ? "checked" : ""}> Мигать иконкой при протечке</label><label class="check"><input type="checkbox" data-field="leak_blink_message" ${c.leak_blink_message ? "checked" : ""}> Мигать текстом оповещения</label><label class="check"><input type="checkbox" data-field="leak_sound_enabled" ${c.leak_sound_enabled ? "checked" : ""}> Звуковое оповещение при протечке</label><div class="sound-choice"><label class="field">Звук<select data-field="leak_sound">${Object.entries(SOUNDS).map(([key, preset]) => `<option value="${key}" ${(c.leak_sound || "soft_chime") === key ? "selected" : ""}>${preset.label}</option>`).join("")}</select></label><button type="button" data-action="preview-leak-sound">▶ Прослушать</button></div></div>` : ""}
       </div>`;
       this._renderEntities();
       this._renderStateInfo();

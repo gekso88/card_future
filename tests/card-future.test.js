@@ -254,7 +254,7 @@ test('leak battery warns below 30%, blinks below 20%, and handles zero and unkno
   assert.match(setBattery('20'), /<span class="battery battery-low"[^>]*>20%<\/span>/);
   assert.match(setBattery('19.9'), /<span class="battery battery-critical"/);
   assert.match(setBattery('0'), /<span class="battery battery-critical"[^>]*>0%<\/span>/);
-  assert.doesNotMatch(setBattery('unavailable'), /<span class="battery/);
+  assert.match(setBattery('unavailable'), /<span class="battery battery-unknown"[^>]*>—<\/span>/);
   card.hass = { states: { [leakId]: { state: 'off', attributes: { battery_level: 18 } } } };
   assert.match(card.shadowRoot.innerHTML, /<span class="battery battery-critical"[^>]*>18%<\/span>/);
 
@@ -262,6 +262,35 @@ test('leak battery warns below 30%, blinks below 20%, and handles zero and unkno
   card._render = () => { renders += 1; };
   card.hass = { ...card._hass, states: { ...card._hass.states, 'sensor.unrelated': { state: 'on' } } };
   assert.equal(renders, 0, 'unrelated updates do not reset the animation');
+});
+
+test('numeric radio card uses the matching battery and connection, and tracks repeated packets', () => {
+  const Card = elements.get('card-future');
+  const card = new Card();
+  const temperature = 'sensor.esp_receiver_49341f_2_temperature';
+  const battery = 'sensor.esp_receiver_49341f_2_battery';
+  const connection = 'binary_sensor.esp_receiver_49341f_2_connection';
+  const ageLabel = { textContent: '' };
+  card.shadowRoot.querySelector = (selector) => selector === '.packet-age' ? ageLabel : { addEventListener() {} };
+  card.setConfig({ entity: temperature });
+  const initial = Date.now();
+  const reading = { state: '21' };
+  const receive = (state, count, time, age = 0) => {
+    card.hass = { states: {
+      [temperature]: reading,
+      [battery]: { state: '21' },
+      [connection]: { state, attributes: { rf_packet_count: count, rf_packet_age_ms: age }, last_updated: new Date(time).toISOString() },
+    } };
+  };
+  receive('on', 10, initial - 11000, 1000);
+  assert.match(card.shadowRoot.innerHTML, /class="network"[^>]*Датчик в сети/);
+  assert.match(card.shadowRoot.innerHTML, /<span class="battery battery-low"[^>]*>21%<\/span>/);
+  assert.match(ageLabel.textContent, /12 с назад/);
+  receive('on', 11, initial);
+  assert.match(ageLabel.textContent, /0 с назад/);
+  receive('off', 11, initial + 1000, 1000);
+  assert.match(card.shadowRoot.innerHTML, /class="network offline"/);
+  assert.equal(card._packetAt, initial);
 });
 
 test('leak card reads a selected boolean source and applies its own alert settings', () => {
