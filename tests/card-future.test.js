@@ -264,6 +264,22 @@ test('leak battery warns below 30%, blinks below 20%, and handles zero and unkno
   assert.equal(renders, 0, 'unrelated updates do not reset the animation');
 });
 
+test('packet age switches from seconds to minutes and hours at exact boundaries', (context) => {
+  const card = new (elements.get('card-future'))();
+  const ageLabel = { textContent: '' };
+  card.shadowRoot.querySelector = () => ageLabel;
+  context.mock.method(Date, 'now', () => 10000000);
+  for (const [age, expected] of [
+    [NaN, '—'], [0, '0 с назад'], [59, '59 с назад'],
+    [60, '1:00 мин. назад'], [61, '1:01 мин. назад'], [3599, '59:59 мин. назад'],
+    [3600, '1:00 ч назад'], [3660, '1:01 ч назад'],
+  ]) {
+    card._packetAt = Date.now() - age * 1000;
+    card._updatePacketAge();
+    assert.equal(ageLabel.textContent, `Обновлено ${expected}`);
+  }
+});
+
 test('numeric radio card uses the matching battery and connection, and tracks repeated packets', () => {
   const Card = elements.get('card-future');
   const card = new Card();

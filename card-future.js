@@ -83,6 +83,16 @@
     return `<span class="battery${modifier ? ` battery-${modifier}` : ""}" style="--battery-level:${level === null ? 0 : value}%" title="${label}" aria-label="${label}">${level === null ? "—" : `${level}%`}</span>`;
   }
 
+  function formatPacketAge(seconds) {
+    if (!Number.isFinite(seconds)) return "—";
+    if (seconds < 60) return `${seconds} с назад`;
+    const minutes = Math.floor(seconds / 60);
+    const hours = Math.floor(minutes / 60);
+    const major = hours ? hours : minutes;
+    const minor = hours ? minutes % 60 : seconds % 60;
+    return `${major}:${String(minor).padStart(2, "0")} ${hours ? "ч" : "мин."} назад`;
+  }
+
   function normalizeConfig(config) {
     if (!config || typeof config.entity !== "string" || !config.entity.trim()) throw new Error("Card Future: укажите entity датчика.");
     if (!Array.isArray(config.thresholds || DEFAULT_THRESHOLDS)) throw new Error("Card Future: thresholds должен быть списком.");
@@ -304,7 +314,7 @@
       const element = this.shadowRoot.querySelector(".packet-age");
       if (!element) return;
       const seconds = Math.max(0, Math.floor((Date.now() - this._packetAt) / 1000));
-      const text = Number.isFinite(seconds) ? `Обновлено ${seconds} с назад` : "Обновлено —";
+      const text = `Обновлено ${formatPacketAge(seconds)}`;
       if (element.textContent !== text) element.textContent = text;
     }
 
