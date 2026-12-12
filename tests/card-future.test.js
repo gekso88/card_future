@@ -11,7 +11,7 @@ global.HTMLElement = class {
 };
 global.customElements = { get: (tag) => elements.get(tag), define: (tag, klass) => elements.set(tag, klass) };
 global.window = { customCards: [] };
-const { normalizeConfig, evaluate } = require('../card-future.js');
+const { normalizeConfig, evaluate, leakState } = require('../card-future.js');
 
 const config = normalizeConfig({ entity: 'sensor.soil_moisture', min: 0, max: 100, direction: 'below', thresholds: [
   { value: 30, color: '#ffad43', message: 'Низкая влажность' },
@@ -182,4 +182,47 @@ test('temperature detail shows sensor value and Celsius instead of scale percent
   assert.match(card.shadowRoot.innerHTML, /--progress:42%/);
   assert.match(card.shadowRoot.innerHTML, /<div class="detail-head"><strong>25<small>°C<\/small><\/strong>/);
   assert.doesNotMatch(card.shadowRoot.innerHTML, /<div class="detail-head"><strong>42<small>%<\/small><\/strong>/);
+});
+
+test('moisture binary sensor maps off to dry and on to wet', () => {
+  assert.equal(leakState('off'), 'dry');
+  assert.equal(leakState('on'), 'wet');
+  assert.equal(leakState('unknown'), 'unavailable');
+  assert.equal(leakState('on', true), 'dry');
+});
+
+test('leak card keeps the design and changes status color on water detection', () => {
+  const Card = elements.get('card-future');
+  const card = new Card();
+  card.setConfig({ entity: 'binary_sensor.kitchen_leak', mode: 'leak', battery_entity: 'sensor.kitchen_leak_battery' });
+  const hass = (state) => ({ states: {
+    'binary_sensor.kitchen_leak': { state, attributes: { friendly_name: 'Датчик протечки' } },
+    'sensor.kitchen_leak_battery': { state: '82', attributes: {} },
+  } });
+  card.hass = hass('off');
+  assert.match(card.shadowRoot.innerHTML, /Сухо — протечки нет/);
+  assert.match(card.shadowRoot.innerHTML, /--accent:#26d8f5/);
+  assert.match(card.shadowRoot.innerHTML, /Заряд батареи 82%/);
+  assert.match(card.shadowRoot.innerHTML, /class="gauge leak-gauge"/);
+  card.hass = hass('on');
+  assert.match(card.shadowRoot.innerHTML, /Протечка обнаружена/);
+  assert.match(card.shadowRoot.innerHTML, /--accent:#ff536f/);
+  assert.match(card.shadowRoot.innerHTML, /leak-card is-wet alert/);
+  card.hass = hass('unavailable');
+  assert.match(card.shadowRoot.innerHTML, /Нет данных/);
+  assert.doesNotMatch(card.shadowRoot.innerHTML, /leak-card is-wet/);
+});
+
+test('editor offers leak mode and suggests moisture binary sensors', () => {
+  const Editor = elements.get('card-future-editor');
+  const editor = new Editor();
+  editor.setConfig({ entity: 'binary_sensor.kitchen_leak', mode: 'leak' });
+  assert.match(editor.shadowRoot.innerHTML, /Датчик протечки воды/);
+  assert.match(editor.shadowRoot.innerHTML, /Датчик батареи/);
+  assert.match(editor.shadowRoot.innerHTML, /Инвертировать on\/off/);
+  const Card = elements.get('card-future');
+  const suggestion = window.customCards[0].getEntitySuggestion({ states: {
+    'binary_sensor.kitchen_leak': { attributes: { device_class: 'moisture' } },
+  } }, 'binary_sensor.kitchen_leak');
+  assert.equal(suggestion.config.mode, 'leak');
 });
