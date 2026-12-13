@@ -5,6 +5,7 @@
   const CARD_TAG = "card-future";
   const EDITOR_TAG = "card-future-editor";
   const MIN_GRID_SIZE = 3;
+  const MIN_GRID_ROWS = 2;
   const DEFAULT_COLOR = "#26d8f5";
   const DEFAULT_THRESHOLDS = [];
   const SOUNDS = {
@@ -97,13 +98,13 @@
   function layoutAttributes(config) {
     const { columns, rows } = config.grid_options || {};
     if (!Number.isFinite(rows)) return 'data-layout="full"';
-    let layout = "full";
-    if (rows <= MIN_GRID_SIZE && Number.isFinite(columns)) {
-      if (columns <= MIN_GRID_SIZE) layout = "compact";
-      else if (columns <= 6) layout = "summary";
-      else if (columns <= 9) layout = "scale";
-    }
-    return `data-layout="${layout}" data-fixed-rows`;
+    const width = Number.isFinite(columns) ? columns : 12;
+    const layout = rows <= MIN_GRID_ROWS
+      ? width <= MIN_GRID_SIZE ? "compact" : "summary"
+      : rows <= MIN_GRID_SIZE
+        ? width <= MIN_GRID_SIZE ? "compact" : width <= 6 ? "summary" : "scale"
+        : "full";
+    return `data-layout="${layout}" data-fixed-rows data-grid-rows="${rows}"`;
   }
 
   function normalizeConfig(config) {
@@ -229,8 +230,7 @@
     .network{display:inline-flex;color:#38dc9c}.network.offline{color:#ff536f}.network svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
     .packet-age{display:block;margin-top:5px;color:#91bac5;font-size:10px;font-variant-numeric:tabular-nums;text-align:right}
     @container(max-width:360px){.detail-head{flex-wrap:wrap;gap:5px}}
-    ha-card[data-fixed-rows]{height:100%;overflow:auto}
-    .leak-compact-value{display:none}
+    ha-card[data-fixed-rows]{height:100%;overflow:hidden}
 
     ha-card:is([data-layout="compact"],[data-layout="summary"],[data-layout="scale"]){
       display:flex;flex-direction:column;justify-content:center;padding:9px 12px 7px;
@@ -244,11 +244,7 @@
     :is([data-layout="compact"],[data-layout="summary"],[data-layout="scale"]) .track{inset:6%}
     :is([data-layout="compact"],[data-layout="summary"],[data-layout="scale"]) .number{font-size:clamp(14px,9cqw,29px);letter-spacing:-.6px}
     :is([data-layout="compact"],[data-layout="summary"],[data-layout="scale"]) .number small{font-size:.55em}
-    :is([data-layout="compact"],[data-layout="summary"],[data-layout="scale"]) .leak-icon{display:none}
-    :is([data-layout="compact"],[data-layout="summary"],[data-layout="scale"]) .leak-compact-value{
-      display:block;position:relative;z-index:1;color:var(--accent);font-size:clamp(13px,7cqw,21px);font-weight:700;
-    }
-    @media(prefers-reduced-motion:no-preference){.blink-icon .leak-compact-value{animation:value-pulse 1.1s steps(2,end) infinite}}
+    :is([data-layout="compact"],[data-layout="summary"],[data-layout="scale"]) .leak-icon{display:block;width:55%;height:55%}
     :is([data-layout="compact"],[data-layout="summary"]) :is(.bar,.range,.status-block,.leak-state,.leak-segments,.leak-message,.sound-button){display:none}
     [data-layout="compact"] :is(.main,.leak-main){display:flex;flex-direction:column;align-items:center;gap:7px;margin:0}
     [data-layout="compact"] :is(.detail,.detail-head,.leak-detail){display:contents}
@@ -265,6 +261,11 @@
     [data-layout="scale"] .leak-detail{gap:5px}
     [data-layout="scale"] .leak-segments i{height:8px}
     :is([data-layout="summary"],[data-layout="scale"]) .bottom{margin-top:5px}
+    [data-grid-rows="2"] .gauge{width:min(80px,calc(100cqw - 20px));height:auto;aspect-ratio:1}
+    [data-grid-rows="2"] .number{font-size:clamp(14px,7cqw,20px)}
+    [data-grid-rows="2"] :is(.bottom,.packet-age){display:none}
+    [data-grid-rows="2"][data-layout="compact"] :is(.main,.leak-main){gap:3px}
+    [data-grid-rows="2"][data-layout="compact"] .gauge{width:min(74px,calc(100cqw - 20px))}
     @container(max-width:320px){
       [data-layout="full"] :is(.main,.leak-main){flex-direction:column;align-items:stretch;gap:10px}
       [data-layout="full"] .gauge{align-self:center;max-width:100%;height:auto;aspect-ratio:1}
@@ -309,7 +310,7 @@
 
     static getConfigElement() { return document.createElement(EDITOR_TAG); }
     getCardSize() { return 3; }
-    getGridOptions() { return { columns: 12, rows: "auto", min_columns: MIN_GRID_SIZE, min_rows: MIN_GRID_SIZE }; }
+    getGridOptions() { return { columns: 12, rows: "auto", min_columns: MIN_GRID_SIZE, min_rows: MIN_GRID_ROWS }; }
 
     connectedCallback() {
       this._updatePacketAge();
@@ -460,7 +461,7 @@
       const drop = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C9 7 5 11 5 15a7 7 0 0 0 14 0c0-4-4-8-7-13z"/>${wet ? "" : '<path d="M3 3l18 18"/>'}</svg>`;
       this.shadowRoot.innerHTML = `<style>${CARD_CSS}</style><ha-card ${layoutAttributes(config)} class="leak-card ${wet ? "is-wet " : ""}${alert ? "alert " : ""}${canOpen ? "clickable " : ""}${config.ring_thickness === 0 ? "ring-zero" : ""}" style="--accent:${accent};--progress:${wet ? 100 : 0}%;--arc-progress:${wet ? 270 : 0}deg;--ring-inner:${72 - config.ring_thickness * 2}%;--ring-inner-solid:${73 - config.ring_thickness * 2}%;" ${canOpen ? 'tabindex="0" role="button"' : ""} aria-label="${escapeHtml(name)}: ${escapeHtml(status)}">
         <div class="leak-top"><div class="title">${escapeHtml(name)}</div></div>
-        <div class="leak-main"><div class="gauge leak-gauge ${config.style} ${wet && config.leak_blink_icon ? "blink-icon" : ""}"><div class="track"></div><div class="gauge-core"></div><span class="leak-icon">${faucet}</span><span class="leak-compact-value">${available ? wet ? "Вода" : "Сухо" : "—"}</span></div><div class="leak-detail">${this._telemetry(available)}<div class="leak-state" ${alert ? 'role="alert"' : ""}>${drop}${escapeHtml(status)}</div><div class="leak-segments" aria-hidden="true">${"<i></i>".repeat(12)}</div>${message ? `<div class="leak-message ${wet && config.leak_blink_message ? "alert-message" : ""}" ${wet ? 'role="alert"' : ""}>${escapeHtml(message)}</div>` : ""}${config.leak_sound_enabled ? `<button class="sound-button" type="button" aria-pressed="${this._soundArmed}">${this._soundArmed ? "♫ Звук включён" : "♪ Включить звук"}</button>` : ""}</div></div><div class="bottom"></div><small class="packet-age"></small>
+        <div class="leak-main"><div class="gauge leak-gauge ${config.style} ${wet && config.leak_blink_icon ? "blink-icon" : ""}"><div class="track"></div><div class="gauge-core"></div><span class="leak-icon">${faucet}</span></div><div class="leak-detail">${this._telemetry(available)}<div class="leak-state" ${alert ? 'role="alert"' : ""}>${drop}${escapeHtml(status)}</div><div class="leak-segments" aria-hidden="true">${"<i></i>".repeat(12)}</div>${message ? `<div class="leak-message ${wet && config.leak_blink_message ? "alert-message" : ""}" ${wet ? 'role="alert"' : ""}>${escapeHtml(message)}</div>` : ""}${config.leak_sound_enabled ? `<button class="sound-button" type="button" aria-pressed="${this._soundArmed}">${this._soundArmed ? "♫ Звук включён" : "♪ Включить звук"}</button>` : ""}</div></div><div class="bottom"></div><small class="packet-age"></small>
       </ha-card>`;
       this._updatePacketAge();
       const soundButton = this.shadowRoot.querySelector(".sound-button");
