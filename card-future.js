@@ -107,6 +107,24 @@
     return `data-layout="${layout}" data-fixed-rows data-grid-rows="${rows}"`;
   }
 
+  function circleLimit(config) {
+    const { columns, rows } = config.grid_options || {};
+    const width = Number.isFinite(columns) ? columns : 12;
+    if (!Number.isFinite(rows)) return width <= 3 ? 116 : width <= 9 ? 142 : 240;
+    if (rows <= 2) return width <= 3 ? 74 : 80;
+    if (rows <= 3) return width <= 3 ? 118 : 120;
+    if (width <= 3) return rows <= 4 ? 98 : 112;
+    if (width <= 7 && rows <= 4) return 116;
+    if (width <= 9) return 142;
+    return Math.min(240, rows * 64 - 100);
+  }
+
+  function circleStyle(config) {
+    const limit = circleLimit(config);
+    const diameter = Math.min(config.circle_size, limit);
+    return `--circle-size:${config.circle_size}px;--circle-cap:${limit}px;--circle-font-size:${clamp(Math.round(diameter * 0.25), 12, 48)}px;`;
+  }
+
   function normalizeConfig(config) {
     if (!config || typeof config.entity !== "string" || !config.entity.trim()) throw new Error("Card Future: укажите entity датчика.");
     if (!Array.isArray(config.thresholds || DEFAULT_THRESHOLDS)) throw new Error("Card Future: thresholds должен быть списком.");
@@ -134,6 +152,7 @@
       direction: config.direction === "above" ? "above" : "below",
       style: ["orbit", "ticks", "dots", "arc", "radar", "halo", "ring"].includes(config.style) ? config.style : config.mode === "leak" ? "dots" : "orbit",
       ring_thickness: clamp(Math.round(numberOr(config.ring_thickness, 2)), 0, 10),
+      circle_size: clamp(Math.round(numberOr(config.circle_size, 188)), 48, 240),
       base_color: color(config.base_color),
       leak_color: color(config.leak_color, "#ff536f"),
       dry_text: String(config.dry_text || "Сухо — протечки нет"),
@@ -311,6 +330,18 @@
       [data-layout="full"] :is(.bar,.range,.bottom){margin-top:5px}
       [data-layout="full"] .status-block{padding:5px 3px}
     }
+    ha-card[data-layout]{--layout-number-size:48px;--circle-width-cap:43cqi}
+    ha-card:is([data-layout="compact"],[data-layout="vertical"]){--circle-width-cap:calc(100cqi - 20px)}
+    ha-card:is([data-layout="compact"],[data-layout="summary"],[data-layout="scale"]){--layout-number-size:clamp(14px,9cqi,29px)}
+    ha-card[data-layout="compact"]{--layout-number-size:clamp(14px,18cqi,28px)}
+    ha-card[data-layout="vertical"]{--layout-number-size:clamp(18px,17cqi,28px)}
+    ha-card[data-grid-rows="2"]{--layout-number-size:clamp(14px,7cqi,20px)}
+    @container(max-width:420px){ha-card[data-layout="full"]{--layout-number-size:34px}}
+    @container(max-width:320px){ha-card[data-layout="full"]{--layout-number-size:28px;--circle-width-cap:calc(100cqi - 20px)}}
+    ha-card[data-layout] .gauge{width:min(var(--circle-size),var(--circle-cap),var(--circle-width-cap));height:auto;aspect-ratio:1}
+    ha-card[data-layout] .reading{display:grid;place-items:center;width:100%;height:100%}
+    ha-card[data-layout] .number{font-size:min(var(--circle-font-size),var(--layout-number-size))}
+    ha-card[data-layout] .leak-icon{width:55%;height:55%}
   `;
 
   class CardFuture extends HTMLElement {
@@ -446,9 +477,9 @@
       const displayValue = reading.available ? Number.isInteger(reading.value) ? String(reading.value) : String(Math.round(reading.value * 10) / 10) : "—";
       const canOpen = Boolean(this._hass && entity);
       const hasSound = config.thresholds.some((threshold) => threshold.sound_enabled);
-      this.shadowRoot.innerHTML = `<style>${CARD_CSS}</style><ha-card ${layoutAttributes(config)} class="${alert ? "alert " : ""}${canOpen ? "clickable " : ""}${config.ring_thickness === 0 ? "ring-zero" : ""}" style="--accent:${reading.color};--progress:${reading.percent}%;--arc-progress:${reading.percent * 2.7}deg;--ring-inner:${72 - config.ring_thickness * 2}%;--ring-inner-solid:${73 - config.ring_thickness * 2}%" ${canOpen ? 'tabindex="0" role="button"' : ""} aria-label="${escapeHtml(name)}: ${escapeHtml(displayValue)} ${escapeHtml(unit)}. ${status}">
+      this.shadowRoot.innerHTML = `<style>${CARD_CSS}</style><ha-card ${layoutAttributes(config)} class="${alert ? "alert " : ""}${canOpen ? "clickable " : ""}${config.ring_thickness === 0 ? "ring-zero" : ""}" style="${circleStyle(config)}--accent:${reading.color};--progress:${reading.percent}%;--arc-progress:${reading.percent * 2.7}deg;--ring-inner:${72 - config.ring_thickness * 2}%;--ring-inner-solid:${73 - config.ring_thickness * 2}%" ${canOpen ? 'tabindex="0" role="button"' : ""} aria-label="${escapeHtml(name)}: ${escapeHtml(displayValue)} ${escapeHtml(unit)}. ${status}">
         <div class="title">${escapeHtml(name)}</div>
-        <div class="main"><div class="gauge ${config.style} ${blinkValue ? "blink-value" : ""}"><div class="track"></div><div class="gauge-core"></div><div class="reading"><span class="number">${escapeHtml(displayValue)}<small>${escapeHtml(unit)}</small></span><span class="caption">ТЕКУЩЕЕ</span></div></div><div class="detail"><div class="detail-head"><strong>${escapeHtml(displayValue)}<small>${escapeHtml(unit)}</small></strong>${this._telemetry(reading.available)}</div>${config.label && config.label !== "SENSOR / LIVE" ? `<span class="signal-label">${escapeHtml(config.label)}</span>` : ""}<span class="bar"><i></i></span><span class="range">${config.min} — ${config.max} ${escapeHtml(unit)}</span><div class="status-block"><span class="status"><i></i>${status}</span>
+        <div class="main"><div class="gauge ${config.style} ${blinkValue ? "blink-value" : ""}"><div class="track"></div><div class="gauge-core"></div><div class="reading"><span class="number">${escapeHtml(displayValue)}<small>${escapeHtml(unit)}</small></span></div></div><div class="detail"><div class="detail-head"><strong>${escapeHtml(displayValue)}<small>${escapeHtml(unit)}</small></strong>${this._telemetry(reading.available)}</div>${config.label && config.label !== "SENSOR / LIVE" ? `<span class="signal-label">${escapeHtml(config.label)}</span>` : ""}<span class="bar"><i></i></span><span class="range">${config.min} — ${config.max} ${escapeHtml(unit)}</span><div class="status-block"><span class="status"><i></i>${status}</span>
         ${message ? `<div class="message ${alert ? "alert-message" : ""}" ${alert ? 'role="alert"' : ""}>${escapeHtml(message)}</div>` : ""}
         ${!reading.available ? `<div class="message unavailable">${entity ? "Датчик недоступен или его значение не число" : "Сущность не найдена: " + escapeHtml(config.entity)}</div>` : ""}
         ${hasSound ? `<button class="sound-button" type="button" aria-pressed="${this._soundArmed}" title="${this._soundArmed ? "Выключить звук" : "Включить звуковые оповещения"}">${this._soundArmed ? "♫ Звук включён" : "♪ Включить звук"}</button>` : ""}</div></div></div><div class="bottom"></div><small class="packet-age"></small>
@@ -481,7 +512,7 @@
       const canOpen = Boolean(this._hass && (stateEntity || entity));
       const faucet = `<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="43" cy="24" r="5"/><circle cx="60" cy="21" r="5"/><circle cx="77" cy="24" r="5"/><rect x="55" y="26" width="10" height="24" rx="3"/><rect x="43" y="45" width="35" height="11" rx="5"/><path d="M42 50H28c-12 0-20 9-20 21v8h17v-8c0-3 2-5 5-5h10c5 8 13 12 22 12 14 0 23-9 26-21h7v12h15V52H87c-4-5-11-8-19-8H42z"/><path d="M16 88c-6 9-10 15-10 20a10 10 0 0 0 20 0c0-5-4-11-10-20z"/></svg>`;
       const drop = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C9 7 5 11 5 15a7 7 0 0 0 14 0c0-4-4-8-7-13z"/>${wet ? "" : '<path d="M3 3l18 18"/>'}</svg>`;
-      this.shadowRoot.innerHTML = `<style>${CARD_CSS}</style><ha-card ${layoutAttributes(config)} class="leak-card ${wet ? "is-wet " : ""}${alert ? "alert " : ""}${canOpen ? "clickable " : ""}${config.ring_thickness === 0 ? "ring-zero" : ""}" style="--accent:${accent};--progress:${wet ? 100 : 0}%;--arc-progress:${wet ? 270 : 0}deg;--ring-inner:${72 - config.ring_thickness * 2}%;--ring-inner-solid:${73 - config.ring_thickness * 2}%;" ${canOpen ? 'tabindex="0" role="button"' : ""} aria-label="${escapeHtml(name)}: ${escapeHtml(status)}">
+      this.shadowRoot.innerHTML = `<style>${CARD_CSS}</style><ha-card ${layoutAttributes(config)} class="leak-card ${wet ? "is-wet " : ""}${alert ? "alert " : ""}${canOpen ? "clickable " : ""}${config.ring_thickness === 0 ? "ring-zero" : ""}" style="${circleStyle(config)}--accent:${accent};--progress:${wet ? 100 : 0}%;--arc-progress:${wet ? 270 : 0}deg;--ring-inner:${72 - config.ring_thickness * 2}%;--ring-inner-solid:${73 - config.ring_thickness * 2}%;" ${canOpen ? 'tabindex="0" role="button"' : ""} aria-label="${escapeHtml(name)}: ${escapeHtml(status)}">
         <div class="leak-top"><div class="title">${escapeHtml(name)}</div></div>
         <div class="leak-main"><div class="gauge leak-gauge ${config.style} ${wet && config.leak_blink_icon ? "blink-icon" : ""}"><div class="track"></div><div class="gauge-core"></div><span class="leak-icon">${faucet}</span></div><div class="leak-detail">${this._telemetry(available)}<div class="leak-state" ${alert ? 'role="alert"' : ""}>${drop}${escapeHtml(status)}</div><div class="leak-segments" aria-hidden="true">${"<i></i>".repeat(12)}</div>${message ? `<div class="leak-message ${wet && config.leak_blink_message ? "alert-message" : ""}" ${wet ? 'role="alert"' : ""}>${escapeHtml(message)}</div>` : ""}${config.leak_sound_enabled ? `<button class="sound-button" type="button" aria-pressed="${this._soundArmed}">${this._soundArmed ? "♫ Звук включён" : "♪ Включить звук"}</button>` : ""}</div></div><div class="bottom"></div><small class="packet-age"></small>
       </ha-card>`;
@@ -546,6 +577,8 @@
     _render() {
       const c = this._config;
       const isLeak = c.mode === "leak";
+      const circleMax = circleLimit(c);
+      const circleShown = clamp(Math.round(numberOr(c.circle_size, 188)), 48, circleMax);
       const field = (label, key, value, type = "text", extra = "") => `<label class="field">${label}<input data-field="${key}" type="${type}" value="${escapeHtml(value ?? "")}" ${extra}></label>`;
       const styleOptions = [["dots", "Точки"], ["orbit", "Орбита"], ["ring", "Простое кольцо"], ["ticks", "Штрихи"], ["arc", "Дуга"], ["radar", "Радар"], ["halo", "Сияние"]].map(([key, label]) => `<option value="${key}" ${(c.style || "dots") === key ? "selected" : ""}>${label}</option>`).join("");
       this.shadowRoot.innerHTML = `<style>${EDITOR_CSS}</style><div class="editor">
@@ -553,6 +586,7 @@
         <label class="field">Тип карточки<select data-field="mode"><option value="numeric" ${!isLeak ? "selected" : ""}>Числовой показатель</option><option value="leak" ${isLeak ? "selected" : ""}>Датчик протечки воды</option></select></label>
         <label class="field">Сущность *<input data-field="entity" type="text" list="cf-entities" value="${escapeHtml(c.entity || "")}" placeholder="${isLeak ? "binary_sensor.water_leak" : "sensor.soil_moisture"}" required><datalist id="cf-entities"></datalist></label>
         ${field("Название (необязательно)", "name", c.name)}
+        <label class="field ring-field">Диаметр круга (48–${circleMax} px)<output data-circle-output>${circleShown}</output><input data-field="circle_size" type="range" min="48" max="${circleMax}" step="1" value="${circleShown}"></label>
         <label class="field">Датчик батареи (необязательно)<input data-field="battery_entity" type="text" list="cf-battery-entities" value="${escapeHtml(c.battery_entity || "")}" placeholder="Автоматически"><datalist id="cf-battery-entities"></datalist></label>
         ${field("Датчик связи (необязательно)", "connection_entity", c.connection_entity, "text", 'list="cf-state-entities" placeholder="Автоматически"')}<datalist id="cf-state-entities"></datalist>
         <div class="numeric-settings" ${isLeak ? "hidden" : ""}>
@@ -581,6 +615,10 @@
           const output = this.shadowRoot.querySelector("[data-ring-output]");
           if (output) output.textContent = event.target.value;
         }
+        if (event.target.dataset.field === "circle_size") {
+          const output = this.shadowRoot.querySelector("[data-circle-output]");
+          if (output) output.textContent = event.target.value;
+        }
       });
     }
 
@@ -589,7 +627,8 @@
       const key = target.dataset.field;
       if (!key) return;
       const row = target.closest("[data-index]");
-      const value = target.type === "checkbox" ? target.checked : ["number", "range"].includes(target.type) ? (target.value === "" ? "" : Number(target.value)) : target.value;
+      let value = target.type === "checkbox" ? target.checked : ["number", "range"].includes(target.type) ? (target.value === "" ? "" : Number(target.value)) : target.value;
+      if (key === "circle_size") value = clamp(numberOr(value, 188), 48, circleLimit(this._config));
       if (row) this._config.thresholds[Number(row.dataset.index)][key] = value;
       else this._config[key] = value;
       if (key === "mode") {

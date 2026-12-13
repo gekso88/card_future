@@ -192,6 +192,24 @@ test('visual editor stores ring thickness as a number', () => {
   assert.equal(editor.lastEvent.detail.config.ring_thickness, 7);
 });
 
+test('circle diameter is configurable, capped by the grid, and the value has no caption', () => {
+  const Card = elements.get('card-future');
+  const card = new Card();
+  card.setConfig({ entity: 'sensor.power', circle_size: 240, grid_options: { columns: 3, rows: 2 } });
+  card.hass = { states: { 'sensor.power': { state: '42', attributes: { unit_of_measurement: 'W' } } } };
+  assert.match(card.shadowRoot.innerHTML, /--circle-size:240px;--circle-cap:74px/);
+  assert.doesNotMatch(card.shadowRoot.innerHTML, /ТЕКУЩЕЕ/);
+  assert.match(card.shadowRoot.innerHTML, /<span class="number">42<small>W<\/small><\/span>/);
+  assert.equal(normalizeConfig({ entity: 'sensor.power', circle_size: 1000 }).circle_size, 240);
+  const Editor = elements.get('card-future-editor');
+  const editor = new Editor();
+  editor.setConfig({ entity: 'sensor.power', circle_size: 240, grid_options: { columns: 3, rows: 2 } });
+  assert.match(editor.shadowRoot.innerHTML, /Диаметр круга \(48–74 px\)/);
+  assert.match(editor.shadowRoot.innerHTML, /data-field="circle_size"[^>]*max="74"[^>]*value="74"/);
+  editor._change({ target: { dataset: { field: 'circle_size' }, type: 'range', value: '240', closest: () => null } });
+  assert.equal(editor.lastEvent.detail.config.circle_size, 74);
+});
+
 test('temperature detail shows sensor value and Celsius instead of scale percent', () => {
   const Card = elements.get('card-future');
   const card = new Card();
