@@ -29,11 +29,12 @@ test('both card modes share the Sections grid limits and follow the selected dim
   const Card = elements.get('card-future');
   for (const mode of ['numeric', 'leak']) {
     const card = new Card();
-    assert.deepEqual(card.getGridOptions(), { columns: 12, rows: 'auto', min_columns: 3, min_rows: 2 });
+    assert.deepEqual(card.getGridOptions(), { columns: 12, rows: 'auto', min_columns: 3, min_rows: 3 });
     for (const [columns, rows, expected] of [
-      [3, 3, 'compact'], [6, 3, 'summary'], [9, 3, 'scale'],
-      [12, 3, 'scale'], [3, 2, 'compact'], [6, 2, 'summary'], [12, 2, 'summary'],
-      [3, 4, 'full'], [9, 4, 'full'], [3, 'auto', 'full'],
+      [3, 3, 'compact'], [4, 3, 'summary'], [6, 3, 'summary'],
+      [7, 3, 'scale'], [9, 3, 'scale'], [12, 3, 'scale'],
+      [3, 4, 'vertical'], [3, 5, 'vertical'], [3, 6, 'vertical'],
+      [9, 4, 'full'], [3, 'auto', 'full'],
     ]) {
       card.setConfig({ entity: 'sensor.example', mode, grid_options: { columns, rows } });
       assert.match(card.shadowRoot.innerHTML, new RegExp(`<ha-card data-layout="${expected}"${rows === 'auto' ? ' class' : ' data-fixed-rows'}`));

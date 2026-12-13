@@ -5,7 +5,7 @@
   const CARD_TAG = "card-future";
   const EDITOR_TAG = "card-future-editor";
   const MIN_GRID_SIZE = 3;
-  const MIN_GRID_ROWS = 2;
+  const MIN_GRID_ROWS = 3;
   const DEFAULT_COLOR = "#26d8f5";
   const DEFAULT_THRESHOLDS = [];
   const SOUNDS = {
@@ -100,10 +100,8 @@
     if (!Number.isFinite(rows)) return 'data-layout="full"';
     const width = Number.isFinite(columns) ? columns : 12;
     const layout = rows <= MIN_GRID_ROWS
-      ? width <= MIN_GRID_SIZE ? "compact" : "summary"
-      : rows <= MIN_GRID_SIZE
-        ? width <= MIN_GRID_SIZE ? "compact" : width <= 6 ? "summary" : "scale"
-        : "full";
+      ? width <= MIN_GRID_SIZE ? "compact" : width <= 6 ? "summary" : "scale"
+      : width <= MIN_GRID_SIZE ? "vertical" : "full";
     return `data-layout="${layout}" data-fixed-rows data-grid-rows="${rows}"`;
   }
 
@@ -261,11 +259,28 @@
     [data-layout="scale"] .leak-detail{gap:5px}
     [data-layout="scale"] .leak-segments i{height:8px}
     :is([data-layout="summary"],[data-layout="scale"]) .bottom{margin-top:5px}
-    [data-grid-rows="2"] .gauge{width:min(80px,calc(100cqw - 20px));height:auto;aspect-ratio:1}
-    [data-grid-rows="2"] .number{font-size:clamp(14px,7cqw,20px)}
-    [data-grid-rows="2"] :is(.bottom,.packet-age){display:none}
-    [data-grid-rows="2"][data-layout="compact"] :is(.main,.leak-main){gap:3px}
-    [data-grid-rows="2"][data-layout="compact"] .gauge{width:min(74px,calc(100cqw - 20px))}
+    [data-layout="vertical"]{display:flex;flex-direction:column;padding:9px 10px 6px}
+    [data-layout="vertical"] :is(.main,.leak-main){display:flex;flex-direction:column;align-items:stretch;gap:4px;margin:0;min-height:0}
+    [data-layout="vertical"] .gauge{align-self:center;width:min(112px,calc(100cqw - 20px));height:auto;aspect-ratio:1}
+    [data-layout="vertical"] .gauge:after{inset:10%}
+    [data-layout="vertical"] .gauge-core{inset:13%}
+    [data-layout="vertical"] .track{inset:6%}
+    [data-layout="vertical"] .number{font-size:clamp(18px,17cqw,28px)}
+    [data-layout="vertical"] .number small{font-size:.5em}
+    [data-layout="vertical"] .caption{display:none}
+    [data-layout="vertical"] .leak-icon{width:55%;height:55%}
+    [data-layout="vertical"] .detail{padding:0}
+    [data-layout="vertical"] .detail-head{justify-content:flex-end}
+    [data-layout="vertical"] .detail-head>strong{display:none}
+    [data-layout="vertical"] :is(.bar,.range,.status-block,.message,.bottom){margin-top:4px}
+    [data-layout="vertical"] .status-block{min-height:0;padding:4px}
+    [data-layout="vertical"] .leak-detail{gap:5px}
+    [data-layout="vertical"] .leak-detail>.telemetry{align-self:flex-end}
+    [data-layout="vertical"] .leak-state{font-size:13px}
+    [data-layout="vertical"] .leak-segments i{height:8px}
+    [data-layout="vertical"] .packet-age{margin-top:auto}
+    [data-layout="vertical"][data-grid-rows="4"] :is(.title,.leak-top,.message,.leak-message,.sound-button,.signal-label){display:none}
+    [data-layout="vertical"][data-grid-rows="4"] .gauge{width:min(98px,calc(100cqw - 20px))}
     @container(max-width:320px){
       [data-layout="full"] :is(.main,.leak-main){flex-direction:column;align-items:stretch;gap:10px}
       [data-layout="full"] .gauge{align-self:center;max-width:100%;height:auto;aspect-ratio:1}
