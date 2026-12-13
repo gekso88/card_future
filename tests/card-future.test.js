@@ -396,6 +396,33 @@ test('compact leak card keeps the sound control next to the telemetry icons', ()
   assert.match(card.shadowRoot.innerHTML, /class="telemetry">.*class="network.*class="sensor-health.*class="battery.*class="sound-button"/);
 });
 
+test('indicator checkbox hides connection, sensor and battery icons in both card modes', () => {
+  assert.equal(normalizeConfig({ entity: 'sensor.one' }).show_indicators, true);
+  const Editor = elements.get('card-future-editor');
+  const editor = new Editor();
+  editor.setConfig({ entity: 'sensor.one' });
+  assert.match(editor.shadowRoot.innerHTML, /data-field="show_indicators" checked> Индикаторы/);
+  editor._change({ target: { dataset: { field: 'show_indicators' }, type: 'checkbox', checked: false, closest: () => null } });
+  assert.equal(editor.lastEvent.detail.config.show_indicators, false);
+
+  const Card = elements.get('card-future');
+  for (const mode of ['numeric', 'leak']) {
+    const card = new Card();
+    const entity = mode === 'leak' ? 'binary_sensor.leak' : 'sensor.one';
+    const config = mode === 'leak'
+      ? { entity, mode, leak_sound_enabled: true, show_indicators: false }
+      : { entity, mode, thresholds: [{ value: 30, sound_enabled: true }], show_indicators: false };
+    card.setConfig(config);
+    card.hass = { states: { [entity]: { state: mode === 'leak' ? 'off' : '50', attributes: { battery_level: 82 } } } };
+    const markup = card.shadowRoot.innerHTML.split('</style>')[1];
+    assert.doesNotMatch(markup, /class="network|class="sensor-health|class="battery/);
+    assert.match(markup, /class="telemetry"><button class="sound-button"/);
+    card.setConfig({ ...config, leak_sound_enabled: false, thresholds: [] });
+    const withoutSound = card.shadowRoot.innerHTML.split('</style>')[1];
+    assert.doesNotMatch(withoutSound, /class="telemetry"/);
+  }
+});
+
 test('editor offers leak mode and suggests moisture binary sensors', () => {
   const Editor = elements.get('card-future-editor');
   const editor = new Editor();

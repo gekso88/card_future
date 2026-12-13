@@ -195,6 +195,7 @@
       state_entity: String(config.state_entity || "").trim(),
       battery_entity: String(config.battery_entity || "").trim(),
       connection_entity: String(config.connection_entity || "").trim(),
+      show_indicators: config.show_indicators !== false,
       leak_invert: Boolean(config.leak_invert),
       leak_alert: config.leak_alert !== false,
       leak_blink_icon: Boolean(config.leak_blink_icon),
@@ -390,6 +391,7 @@
     ha-card .telemetry .sound-button{display:flex;flex:none;align-self:center;width:22px;height:22px;margin:0;padding:0}
     ha-card .telemetry .sound-button svg{width:15px;height:15px}
     ha-card .detail-head{justify-content:space-between}
+    ha-card .detail-head>strong{margin-left:auto}
     ha-card[data-layout="compact"] .telemetry{align-self:flex-start}
     ha-card .leak-detail>.telemetry{align-self:flex-start}
     @media(prefers-reduced-motion:reduce){.sensor-health.danger{animation:none}}
@@ -546,7 +548,9 @@
       }
       const label = link || config.connection_entity ? online ? "Контроллер в сети" : "Нет связи с контроллером" : online ? "Связь доступна" : "Нет связи";
       const hasSound = config.mode === "leak" ? config.leak_sound_enabled : config.thresholds.some((threshold) => threshold.sound_enabled);
-      return `<span class="telemetry"><span class="network${online ? "" : " offline"}" role="img" aria-label="${label}" title="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9a14 14 0 0 1 18 0M6 13a9 9 0 0 1 12 0m-9 4a4.5 4.5 0 0 1 6 0m-3 4h.01"/>${online ? "" : '<path d="m3 3 18 18"/>'}</svg></span><span class="sensor-health ${health.level}" role="img" aria-label="${health.label}" title="${health.label}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="5" rx="2.5"/><path d="M9 11a4 4 0 0 0 6 0M6 14a8 8 0 0 0 12 0M3 17a12 12 0 0 0 18 0"/></svg></span>${batteryBadge(battery)}${hasSound ? renderSoundButton(this._soundArmed) : ""}</span>`;
+      const indicators = config.show_indicators ? `<span class="network${online ? "" : " offline"}" role="img" aria-label="${label}" title="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9a14 14 0 0 1 18 0M6 13a9 9 0 0 1 12 0m-9 4a4.5 4.5 0 0 1 6 0m-3 4h.01"/>${online ? "" : '<path d="m3 3 18 18"/>'}</svg></span><span class="sensor-health ${health.level}" role="img" aria-label="${health.label}" title="${health.label}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="5" rx="2.5"/><path d="M9 11a4 4 0 0 0 6 0M6 14a8 8 0 0 0 12 0M3 17a12 12 0 0 0 18 0"/></svg></span>${batteryBadge(battery)}` : "";
+      const soundButton = hasSound ? renderSoundButton(this._soundArmed) : "";
+      return indicators || soundButton ? `<span class="telemetry">${indicators}${soundButton}</span>` : "";
     }
 
     _updatePacketAge() {
@@ -714,6 +718,7 @@
         <label class="field ring-field">Диаметр круга (48–${circleMax} px)<output data-circle-output>${circleShown}</output><input data-field="circle_size" type="range" min="48" max="${circleMax}" step="1" value="${circleShown}"></label>
         <label class="field">Датчик батареи (необязательно)<input data-field="battery_entity" type="text" list="cf-battery-entities" value="${escapeHtml(c.battery_entity || "")}" placeholder="Автоматически"><datalist id="cf-battery-entities"></datalist></label>
         ${field("Датчик связи (необязательно)", "connection_entity", c.connection_entity, "text", 'list="cf-state-entities" placeholder="Автоматически"')}<datalist id="cf-state-entities"></datalist>
+        <label class="check"><input type="checkbox" data-field="show_indicators" ${c.show_indicators !== false ? "checked" : ""}> Индикаторы</label>
         <div class="numeric-settings" ${isLeak ? "hidden" : ""}>
         <div class="grid">${field("Единица (авто из датчика)", "unit", c.unit)}${field("Метка", "label", c.label || "")}</div>
         <div class="grid">${field("Минимум", "min", c.min ?? 0, "number", 'step="any"')}${field("Максимум", "max", c.max ?? 100, "number", 'step="any"')}</div>
