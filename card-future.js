@@ -187,6 +187,7 @@
       ring_thickness: clamp(Math.round(numberOr(config.ring_thickness, 2)), 0, 10),
       circle_size: clamp(Math.round(numberOr(config.circle_size, 188)), 48, 240),
       base_color: color(config.base_color),
+      title_color: color(config.title_color, ""),
       leak_color: color(config.leak_color, "#ff536f"),
       dry_text: String(config.dry_text || "Сухо — протечки нет"),
       wet_text: String(config.wet_text || "Протечка обнаружена"),
@@ -196,6 +197,8 @@
       battery_entity: String(config.battery_entity || "").trim(),
       connection_entity: String(config.connection_entity || "").trim(),
       show_indicators: config.show_indicators !== false,
+      show_updates: config.show_updates !== false,
+      show_linear_indicator: config.show_linear_indicator !== false,
       leak_invert: Boolean(config.leak_invert),
       leak_alert: config.leak_alert !== false,
       leak_blink_icon: Boolean(config.leak_blink_icon),
@@ -394,6 +397,7 @@
     ha-card .detail-head>strong{margin-left:auto}
     ha-card[data-layout="compact"] .telemetry{align-self:flex-start}
     ha-card .leak-detail>.telemetry{align-self:flex-start}
+    ha-card .title,ha-card.leak-card .title{color:var(--title-color);text-align:center}
     @media(prefers-reduced-motion:reduce){.sensor-health.danger{animation:none}}
   `;
 
@@ -547,7 +551,7 @@
         this._packetAt = Date.parse(reading?.last_reported || reading?.last_updated || "");
       }
       const label = link || config.connection_entity ? online ? "Контроллер в сети" : "Нет связи с контроллером" : online ? "Связь доступна" : "Нет связи";
-      const hasSound = config.mode === "leak" ? config.leak_sound_enabled : config.thresholds.some((threshold) => threshold.sound_enabled);
+      const hasSound = config.show_indicators && (config.mode === "leak" ? config.leak_sound_enabled : config.thresholds.some((threshold) => threshold.sound_enabled));
       const indicators = config.show_indicators ? `<span class="network${online ? "" : " offline"}" role="img" aria-label="${label}" title="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9a14 14 0 0 1 18 0M6 13a9 9 0 0 1 12 0m-9 4a4.5 4.5 0 0 1 6 0m-3 4h.01"/>${online ? "" : '<path d="m3 3 18 18"/>'}</svg></span><span class="sensor-health ${health.level}" role="img" aria-label="${health.label}" title="${health.label}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="5" rx="2.5"/><path d="M9 11a4 4 0 0 0 6 0M6 14a8 8 0 0 0 12 0M3 17a12 12 0 0 0 18 0"/></svg></span>${batteryBadge(battery)}` : "";
       const soundButton = hasSound ? renderSoundButton(this._soundArmed) : "";
       return indicators || soundButton ? `<span class="telemetry">${indicators}${soundButton}</span>` : "";
@@ -609,9 +613,11 @@
       const canOpen = Boolean(this._hass && entity);
       const unavailableMessage = !reading.available ? `<div class="message unavailable">${entity ? "Датчик недоступен или его значение не число" : "Сущность не найдена: " + escapeHtml(config.entity)}</div>` : "";
       const statusBlock = status || message || unavailableMessage ? `<div class="status-block">${status ? `<span class="status"><i></i>${status}</span>` : ""}${message ? `<div class="message ${alert ? "alert-message" : ""}" ${alert ? 'role="alert"' : ""}>${escapeHtml(message)}</div>` : ""}${unavailableMessage}</div>` : "";
-      this.shadowRoot.innerHTML = `<style>${CARD_CSS}</style><ha-card ${layoutAttributes(config)} class="${alert ? "alert " : ""}${canOpen ? "clickable " : ""}${config.ring_thickness === 0 ? "ring-zero" : ""}" style="${circleStyle(config)}--accent:${reading.color};--progress:${reading.percent}%;--arc-progress:${reading.percent * 2.7}deg;--ring-inner:${72 - config.ring_thickness * 2}%;--ring-inner-solid:${73 - config.ring_thickness * 2}%" ${canOpen ? 'tabindex="0" role="button"' : ""} aria-label="${escapeHtml(name)}: ${escapeHtml(displayValue)} ${escapeHtml(unit)}. ${status || "Данные получены"}">
+      const linearIndicator = config.show_linear_indicator ? `<span class="bar"><i></i></span><span class="range">${config.min} — ${config.max} ${escapeHtml(unit)}</span>` : "";
+      const packetAge = config.show_updates ? '<small class="packet-age"></small>' : "";
+      this.shadowRoot.innerHTML = `<style>${CARD_CSS}</style><ha-card ${layoutAttributes(config)} class="${alert ? "alert " : ""}${canOpen ? "clickable " : ""}${config.ring_thickness === 0 ? "ring-zero" : ""}" style="${circleStyle(config)}--accent:${reading.color};--title-color:${config.title_color || "#e8f7fc"};--progress:${reading.percent}%;--arc-progress:${reading.percent * 2.7}deg;--ring-inner:${72 - config.ring_thickness * 2}%;--ring-inner-solid:${73 - config.ring_thickness * 2}%" ${canOpen ? 'tabindex="0" role="button"' : ""} aria-label="${escapeHtml(name)}: ${escapeHtml(displayValue)} ${escapeHtml(unit)}. ${status || "Данные получены"}">
         <div class="title">${escapeHtml(name)}</div>
-        <div class="main"><div class="gauge ${config.style} ${blinkValue ? "blink-value" : ""}"><div class="track"></div><div class="gauge-core"></div><div class="reading"><span class="number">${escapeHtml(displayValue)}<small>${escapeHtml(unit)}</small></span></div></div><div class="detail"><div class="detail-head">${this._telemetry(reading.available)}<strong>${escapeHtml(displayValue)}<small>${escapeHtml(unit)}</small></strong></div>${config.label && config.label !== "SENSOR / LIVE" ? `<span class="signal-label">${escapeHtml(config.label)}</span>` : ""}<span class="bar"><i></i></span><span class="range">${config.min} — ${config.max} ${escapeHtml(unit)}</span>${statusBlock}</div></div><div class="bottom"></div><small class="packet-age"></small>
+        <div class="main"><div class="gauge ${config.style} ${blinkValue ? "blink-value" : ""}"><div class="track"></div><div class="gauge-core"></div><div class="reading"><span class="number">${escapeHtml(displayValue)}<small>${escapeHtml(unit)}</small></span></div></div><div class="detail"><div class="detail-head">${this._telemetry(reading.available)}<strong>${escapeHtml(displayValue)}<small>${escapeHtml(unit)}</small></strong></div>${config.label && config.label !== "SENSOR / LIVE" ? `<span class="signal-label">${escapeHtml(config.label)}</span>` : ""}${linearIndicator}${statusBlock}</div></div><div class="bottom"></div>${packetAge}
       </ha-card>`;
       this._updatePacketAge();
       const soundButton = this.shadowRoot.querySelector(".sound-button");
@@ -639,11 +645,13 @@
       const status = !available ? "Нет данных" : wet ? config.wet_text : config.dry_text;
       const message = available ? wet ? config.wet_message : config.dry_message : stateEntity ? `Состояние датчика: ${stateEntity.state}` : `Сущность не найдена: ${config.state_entity || config.entity}`;
       const canOpen = Boolean(this._hass && (stateEntity || entity));
+      const segments = config.show_linear_indicator ? `<div class="leak-segments" aria-hidden="true">${"<i></i>".repeat(12)}</div>` : "";
+      const packetAge = config.show_updates ? '<small class="packet-age"></small>' : "";
       const faucet = `<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="43" cy="24" r="5"/><circle cx="60" cy="21" r="5"/><circle cx="77" cy="24" r="5"/><rect x="55" y="26" width="10" height="24" rx="3"/><rect x="43" y="45" width="35" height="11" rx="5"/><path d="M42 50H28c-12 0-20 9-20 21v8h17v-8c0-3 2-5 5-5h10c5 8 13 12 22 12 14 0 23-9 26-21h7v12h15V52H87c-4-5-11-8-19-8H42z"/><path d="M16 88c-6 9-10 15-10 20a10 10 0 0 0 20 0c0-5-4-11-10-20z"/></svg>`;
       const drop = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C9 7 5 11 5 15a7 7 0 0 0 14 0c0-4-4-8-7-13z"/>${wet ? "" : '<path d="M3 3l18 18"/>'}</svg>`;
-      this.shadowRoot.innerHTML = `<style>${CARD_CSS}</style><ha-card ${layoutAttributes(config)} class="leak-card ${wet ? "is-wet " : ""}${alert ? "alert " : ""}${canOpen ? "clickable " : ""}${config.ring_thickness === 0 ? "ring-zero" : ""}" style="${circleStyle(config)}--accent:${accent};--progress:${wet ? 100 : 0}%;--arc-progress:${wet ? 270 : 0}deg;--ring-inner:${72 - config.ring_thickness * 2}%;--ring-inner-solid:${73 - config.ring_thickness * 2}%;" ${canOpen ? 'tabindex="0" role="button"' : ""} aria-label="${escapeHtml(name)}: ${escapeHtml(status)}">
+      this.shadowRoot.innerHTML = `<style>${CARD_CSS}</style><ha-card ${layoutAttributes(config)} class="leak-card ${wet ? "is-wet " : ""}${alert ? "alert " : ""}${canOpen ? "clickable " : ""}${config.ring_thickness === 0 ? "ring-zero" : ""}" style="${circleStyle(config)}--accent:${accent};--title-color:${config.title_color || accent};--progress:${wet ? 100 : 0}%;--arc-progress:${wet ? 270 : 0}deg;--ring-inner:${72 - config.ring_thickness * 2}%;--ring-inner-solid:${73 - config.ring_thickness * 2}%;" ${canOpen ? 'tabindex="0" role="button"' : ""} aria-label="${escapeHtml(name)}: ${escapeHtml(status)}">
         <div class="leak-top"><div class="title">${escapeHtml(name)}</div></div>
-        <div class="leak-main"><div class="gauge leak-gauge ${config.style} ${wet && config.leak_blink_icon ? "blink-icon" : ""}"><div class="track"></div><div class="gauge-core"></div><span class="leak-icon">${faucet}</span></div><div class="leak-detail">${this._telemetry(available)}<div class="leak-state" ${alert ? 'role="alert"' : ""}>${drop}${escapeHtml(status)}</div><div class="leak-segments" aria-hidden="true">${"<i></i>".repeat(12)}</div>${message ? `<div class="leak-message ${wet && config.leak_blink_message ? "alert-message" : ""}" ${wet ? 'role="alert"' : ""}>${escapeHtml(message)}</div>` : ""}</div></div><div class="bottom"></div><small class="packet-age"></small>
+        <div class="leak-main"><div class="gauge leak-gauge ${config.style} ${wet && config.leak_blink_icon ? "blink-icon" : ""}"><div class="track"></div><div class="gauge-core"></div><span class="leak-icon">${faucet}</span></div><div class="leak-detail">${this._telemetry(available)}<div class="leak-state" ${alert ? 'role="alert"' : ""}>${drop}${escapeHtml(status)}</div>${segments}${message ? `<div class="leak-message ${wet && config.leak_blink_message ? "alert-message" : ""}" ${wet ? 'role="alert"' : ""}>${escapeHtml(message)}</div>` : ""}</div></div><div class="bottom"></div>${packetAge}
       </ha-card>`;
       this._updatePacketAge();
       const soundButton = this.shadowRoot.querySelector(".sound-button");
@@ -664,7 +672,7 @@
   }
 
   const EDITOR_CSS = `
-    :host{display:block;color:var(--primary-text-color,#eaf5fb);font-family:var(--primary-font-family,Arial,sans-serif)}*{box-sizing:border-box}.editor{display:grid;gap:14px;padding:8px 0 20px}.heading{font-size:14px;font-weight:700;margin:10px 0 0}.help{margin:0;color:var(--secondary-text-color,#8da5af);font-size:12px;line-height:1.5}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.field{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:12px;font-weight:600}.field input,.field select{width:100%;height:38px;min-width:0;padding:0 10px;border:1px solid var(--divider-color,#425865);border-radius:7px;background:var(--card-background-color,#10222b);color:var(--primary-text-color,#eaf5fb);font:inherit;font-weight:400}.field input[type=color]{padding:3px;width:60px}.field input:focus,.field select:focus{outline:2px solid #26d8f5}.threshold{border:1px solid var(--divider-color,#425865);border-radius:8px;padding:12px;display:grid;gap:12px}.threshold-head{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:12px}.threshold-head button,.add{border:1px solid #268fa5;color:#18b8d4;background:transparent;border-radius:6px;padding:7px 10px;font:inherit;font-size:12px;cursor:pointer}.threshold-head button:hover,.add:hover{background:#168eab22}.check{display:flex;align-items:center;gap:8px;font-size:12px}.check input{accent-color:#20bfdc}.add{width:100%;padding:10px}.note{font-size:11px;color:var(--secondary-text-color,#8da5af)}@media(max-width:400px){.grid{grid-template-columns:1fr}}
+    :host{display:block;color:var(--primary-text-color,#eaf5fb);font-family:var(--primary-font-family,Arial,sans-serif)}*{box-sizing:border-box}.editor{display:grid;gap:14px;padding:8px 0 20px}.heading{font-size:14px;font-weight:700;margin:10px 0 0}.help{margin:0;color:var(--secondary-text-color,#8da5af);font-size:12px;line-height:1.5}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.name-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end}.field{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:12px;font-weight:600}.field input,.field select{width:100%;height:38px;min-width:0;padding:0 10px;border:1px solid var(--divider-color,#425865);border-radius:7px;background:var(--card-background-color,#10222b);color:var(--primary-text-color,#eaf5fb);font:inherit;font-weight:400}.field input[type=color]{padding:3px;width:60px}.field input:focus,.field select:focus{outline:2px solid #26d8f5}.threshold{border:1px solid var(--divider-color,#425865);border-radius:8px;padding:12px;display:grid;gap:12px}.threshold-head{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:12px}.threshold-head button,.add{border:1px solid #268fa5;color:#18b8d4;background:transparent;border-radius:6px;padding:7px 10px;font:inherit;font-size:12px;cursor:pointer}.threshold-head button:hover,.add:hover{background:#168eab22}.check{display:flex;align-items:center;gap:8px;font-size:12px}.check input{accent-color:#20bfdc}.add{width:100%;padding:10px}.note{font-size:11px;color:var(--secondary-text-color,#8da5af)}@media(max-width:400px){.grid{grid-template-columns:1fr}}
     .sound-choice{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}.sound-choice .field{margin:0}.sound-choice button{height:38px;padding:0 10px;border:1px solid #268fa5;border-radius:6px;background:transparent;color:#18b8d4;font:600 11px var(--primary-font-family,Arial,sans-serif);cursor:pointer}.sound-choice button:hover{background:#168eab22}.sound-choice button:focus-visible{outline:2px solid #26d8f5}@media(max-width:400px){.sound-choice{grid-template-columns:1fr}.sound-choice button{width:100%}}
     .ring-field{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px}.ring-field output{font-weight:700;color:#26d8f5}.ring-field input[type=range]{grid-column:1/-1;width:100%;height:7px;padding:0;accent-color:#26d8f5;cursor:pointer}
     .numeric-settings,.leak-settings{display:grid;gap:14px}.numeric-settings[hidden]{display:none}.state-info{padding:8px 10px;border:1px solid var(--divider-color,#425865);border-radius:7px;color:var(--secondary-text-color,#8da5af);font-size:12px;overflow-wrap:anywhere}.state-debug{font-size:12px;color:var(--secondary-text-color,#8da5af)}.state-debug summary{cursor:pointer}.state-debug pre{white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.4 monospace}
@@ -714,11 +722,13 @@
         <p class="heading">Датчик</p>
         <label class="field">Тип карточки<select data-field="mode"><option value="numeric" ${!isLeak ? "selected" : ""}>Числовой показатель</option><option value="leak" ${isLeak ? "selected" : ""}>Датчик протечки воды</option></select></label>
         <label class="field">Сущность *<input data-field="entity" type="text" list="cf-entities" value="${escapeHtml(c.entity || "")}" placeholder="${isLeak ? "binary_sensor.water_leak" : "sensor.soil_moisture"}" required><datalist id="cf-entities"></datalist></label>
-        ${field("Название (необязательно)", "name", c.name)}
+        <div class="name-row">${field("Название (необязательно)", "name", c.name)}${field("Цвет названия", "title_color", color(c.title_color, isLeak ? color(c.base_color) : "#e8f7fc"), "color")}</div>
         <label class="field ring-field">Диаметр круга (48–${circleMax} px)<output data-circle-output>${circleShown}</output><input data-field="circle_size" type="range" min="48" max="${circleMax}" step="1" value="${circleShown}"></label>
         <label class="field">Датчик батареи (необязательно)<input data-field="battery_entity" type="text" list="cf-battery-entities" value="${escapeHtml(c.battery_entity || "")}" placeholder="Автоматически"><datalist id="cf-battery-entities"></datalist></label>
         ${field("Датчик связи (необязательно)", "connection_entity", c.connection_entity, "text", 'list="cf-state-entities" placeholder="Автоматически"')}<datalist id="cf-state-entities"></datalist>
         <label class="check"><input type="checkbox" data-field="show_indicators" ${c.show_indicators !== false ? "checked" : ""}> Индикаторы</label>
+        <label class="check"><input type="checkbox" data-field="show_updates" ${c.show_updates !== false ? "checked" : ""}> Показывать время обновления</label>
+        <label class="check"><input type="checkbox" data-field="show_linear_indicator" ${c.show_linear_indicator !== false ? "checked" : ""}> Линейный индикатор</label>
         <div class="numeric-settings" ${isLeak ? "hidden" : ""}>
         <div class="grid">${field("Единица (авто из датчика)", "unit", c.unit)}${field("Метка", "label", c.label || "")}</div>
         <div class="grid">${field("Минимум", "min", c.min ?? 0, "number", 'step="any"')}${field("Максимум", "max", c.max ?? 100, "number", 'step="any"')}</div>

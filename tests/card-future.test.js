@@ -396,7 +396,7 @@ test('compact leak card keeps the sound control next to the telemetry icons', ()
   assert.match(card.shadowRoot.innerHTML, /class="telemetry">.*class="network.*class="sensor-health.*class="battery.*class="sound-button"/);
 });
 
-test('indicator checkbox hides connection, sensor and battery icons in both card modes', () => {
+test('indicator checkbox hides all toolbar icons, including sound, in both card modes', () => {
   assert.equal(normalizeConfig({ entity: 'sensor.one' }).show_indicators, true);
   const Editor = elements.get('card-future-editor');
   const editor = new Editor();
@@ -415,11 +415,38 @@ test('indicator checkbox hides connection, sensor and battery icons in both card
     card.setConfig(config);
     card.hass = { states: { [entity]: { state: mode === 'leak' ? 'off' : '50', attributes: { battery_level: 82 } } } };
     const markup = card.shadowRoot.innerHTML.split('</style>')[1];
-    assert.doesNotMatch(markup, /class="network|class="sensor-health|class="battery/);
-    assert.match(markup, /class="telemetry"><button class="sound-button"/);
-    card.setConfig({ ...config, leak_sound_enabled: false, thresholds: [] });
-    const withoutSound = card.shadowRoot.innerHTML.split('</style>')[1];
-    assert.doesNotMatch(withoutSound, /class="telemetry"/);
+    assert.doesNotMatch(markup, /class="telemetry"|class="sound-button"/);
+    card.setConfig({ ...config, show_indicators: true });
+    const withIndicators = card.shadowRoot.innerHTML.split('</style>')[1];
+    assert.match(withIndicators, /class="telemetry">.*class="network.*class="sensor-health.*class="battery.*class="sound-button"/);
+  }
+});
+
+test('updates, linear scale and centered title color can be configured in both modes', () => {
+  const defaults = normalizeConfig({ entity: 'sensor.one' });
+  assert.equal(defaults.show_updates, true);
+  assert.equal(defaults.show_linear_indicator, true);
+  assert.equal(defaults.title_color, '');
+  const editor = new (elements.get('card-future-editor'))();
+  editor.setConfig({ entity: 'sensor.one' });
+  assert.match(editor.shadowRoot.innerHTML, /class="name-row".*data-field="title_color"/);
+  assert.match(editor.shadowRoot.innerHTML, /data-field="show_updates" checked/);
+  assert.match(editor.shadowRoot.innerHTML, /data-field="show_linear_indicator" checked/);
+  editor._change({ target: { dataset: { field: 'show_updates' }, type: 'checkbox', checked: false, closest: () => null } });
+  assert.equal(editor.lastEvent.detail.config.show_updates, false);
+  editor._change({ target: { dataset: { field: 'title_color' }, type: 'color', value: '#ffad43', closest: () => null } });
+  assert.equal(editor.lastEvent.detail.config.title_color, '#ffad43');
+
+  for (const mode of ['numeric', 'leak']) {
+    const entity = mode === 'leak' ? 'binary_sensor.leak' : 'sensor.one';
+    const card = new (elements.get('card-future'))();
+    card.setConfig({ entity, mode, name: 'Тест', title_color: '#ffad43', show_updates: false, show_linear_indicator: false });
+    card.hass = { states: { [entity]: { state: mode === 'leak' ? 'off' : '42', attributes: {} } } };
+    const markup = card.shadowRoot.innerHTML.split('</style>')[1];
+    assert.match(markup, /--title-color:#ffad43/);
+    assert.match(markup, /<div class="title">Тест<\/div>/);
+    assert.doesNotMatch(markup, /class="packet-age"|class="bar"|class="range"|class="leak-segments"/);
+    assert.match(card.shadowRoot.innerHTML, /ha-card\.leak-card \.title\{color:var\(--title-color\);text-align:center\}/);
   }
 });
 
