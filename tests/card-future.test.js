@@ -202,6 +202,95 @@ test('sound plays on threshold entry, not on every state update', async () => {
   assert.equal(starts.length, 4);
 });
 
+test('numeric alarm repeats the selected count and cancels immediately when the threshold clears', async () => {
+  const pending = new Map();
+  const originalSetTimeout = global.setTimeout;
+  const originalClearTimeout = global.clearTimeout;
+  let nextId = 0;
+  global.setTimeout = (callback) => { const id = ++nextId; pending.set(id, callback); return id; };
+  global.clearTimeout = (id) => pending.delete(id);
+  const tick = () => {
+    const [id, callback] = pending.entries().next().value;
+    pending.delete(id);
+    callback();
+  };
+  const card = new (elements.get('card-future'))();
+  try {
+    card.setConfig({ entity: 'sensor.one', thresholds: [{ value: 30, sound_enabled: true, sound_repeats: 3 }] });
+    card.hass = { states: { 'sensor.one': { state: '50', attributes: {} } } };
+    await card._toggleSound();
+    card.hass = { states: { 'sensor.one': { state: '25', attributes: {} } } };
+    assert.equal(card._activeOscillators.size, 2);
+    assert.equal(pending.size, 1);
+    tick();
+    assert.equal(card._activeOscillators.size, 4);
+    tick();
+    assert.equal(card._activeOscillators.size, 6);
+    assert.equal(pending.size, 0);
+    card.hass = { states: { 'sensor.one': { state: '50', attributes: {} } } };
+    card.hass = { states: { 'sensor.one': { state: '25', attributes: {} } } };
+    assert.equal(pending.size, 1);
+    card.hass = { states: { 'sensor.one': { state: '50', attributes: {} } } };
+    assert.equal(card._activeOscillators.size, 0);
+    assert.equal(pending.size, 0);
+  } finally {
+    card._stopAlarmSound();
+    global.setTimeout = originalSetTimeout;
+    global.clearTimeout = originalClearTimeout;
+  }
+});
+
+test('continuous leak alarm stops on dry state and when sound is muted', async () => {
+  const pending = new Map();
+  const originalSetTimeout = global.setTimeout;
+  const originalClearTimeout = global.clearTimeout;
+  let nextId = 0;
+  global.setTimeout = (callback) => { const id = ++nextId; pending.set(id, callback); return id; };
+  global.clearTimeout = (id) => pending.delete(id);
+  const tick = () => {
+    const [id, callback] = pending.entries().next().value;
+    pending.delete(id);
+    callback();
+  };
+  const card = new (elements.get('card-future'))();
+  try {
+    card.setConfig({ entity: 'binary_sensor.leak', mode: 'leak', leak_sound_enabled: true, leak_sound_repeats: 'continuous' });
+    card.hass = { states: { 'binary_sensor.leak': { state: 'off', attributes: {} } } };
+    await card._toggleSound();
+    card.hass = { states: { 'binary_sensor.leak': { state: 'on', attributes: {} } } };
+    tick();
+    tick();
+    assert.equal(pending.size, 1);
+    card.hass = { states: { 'binary_sensor.leak': { state: 'off', attributes: {} } } };
+    assert.equal(card._activeOscillators.size, 0);
+    assert.equal(pending.size, 0);
+    card.hass = { states: { 'binary_sensor.leak': { state: 'on', attributes: {} } } };
+    assert.equal(pending.size, 1);
+    await card._toggleSound();
+    assert.equal(card._soundArmed, false);
+    assert.equal(pending.size, 0);
+    assert.equal(card._activeOscillators.size, 0);
+  } finally {
+    card._stopAlarmSound();
+    global.setTimeout = originalSetTimeout;
+    global.clearTimeout = originalClearTimeout;
+  }
+});
+
+test('repeat settings are normalized and editable for each card mode', () => {
+  assert.equal(normalizeConfig({ entity: 'sensor.one', thresholds: [{ value: 30 }] }).thresholds[0].sound_repeats, 1);
+  assert.equal(normalizeConfig({ entity: 'sensor.one', thresholds: [{ value: 30, sound_repeats: '10' }] }).thresholds[0].sound_repeats, 10);
+  assert.equal(normalizeConfig({ entity: 'binary_sensor.leak', mode: 'leak', leak_sound_repeats: 'continuous' }).leak_sound_repeats, 'continuous');
+  assert.equal(normalizeConfig({ entity: 'binary_sensor.leak', mode: 'leak', leak_sound_repeats: 7 }).leak_sound_repeats, 1);
+  const editor = new (elements.get('card-future-editor'))();
+  editor.setConfig({ entity: 'sensor.one', thresholds: [{ value: 30 }] });
+  assert.match(editor.shadowRoot.innerHTML, /data-field="sound_repeats"/);
+  editor._change({ target: { dataset: { field: 'sound_repeats' }, type: 'select-one', value: '5', closest: () => ({ dataset: { index: '0' } }) } });
+  assert.equal(editor.lastEvent.detail.config.thresholds[0].sound_repeats, '5');
+  editor.setConfig({ entity: 'binary_sensor.leak', mode: 'leak' });
+  assert.match(editor.shadowRoot.innerHTML, /data-field="leak_sound_repeats"/);
+});
+
 test('editor exposes nine sound choices and stores selection per threshold', () => {
   const Editor = elements.get('card-future-editor');
   const editor = new Editor();

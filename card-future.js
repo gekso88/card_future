@@ -8,6 +8,7 @@
   const MIN_GRID_ROWS = 2;
   const DEFAULT_COLOR = "#26d8f5";
   const DEFAULT_THRESHOLDS = [];
+  const SOUND_REPEATS = [1, 3, 5, 10, "continuous"];
   const SOUNDS = {
     soft_chime: { label: "Мягкий колокольчик", notes: [[523, 0, 0.42, 0.12, "sine"], [784, 0.16, 0.55, 0.09, "sine"]] },
     soft_wave: { label: "Мягкая волна", notes: [[392, 0, 0.65, 0.11, "sine", 587], [587, 0.22, 0.5, 0.06, "sine", 784]] },
@@ -31,7 +32,7 @@
     } catch (_) { return false; }
   }
 
-  function playSound(name) {
+  function playSound(name, activeOscillators) {
     if (!audioContext || audioContext.state !== "running" || !SOUNDS[name]) return false;
     const start = audioContext.currentTime + 0.015;
     for (const [frequency, offset, duration, volume, wave, endFrequency] of SOUNDS[name].notes) {
@@ -46,10 +47,22 @@
       gain.gain.exponentialRampToValueAtTime(0.0001, at + duration);
       oscillator.connect(gain);
       gain.connect(audioContext.destination);
+      if (activeOscillators) {
+        activeOscillators.add(oscillator);
+        oscillator.onended = () => activeOscillators.delete(oscillator);
+      }
       oscillator.start(at);
       oscillator.stop(at + duration + 0.02);
     }
     return true;
+  }
+
+  function soundDuration(name) {
+    return Math.max(...SOUNDS[name].notes.map(([, offset, duration]) => offset + duration)) * 1000;
+  }
+
+  function soundRepeats(value) {
+    return SOUND_REPEATS.includes(value) ? value : SOUND_REPEATS.includes(Number(value)) ? Number(value) : 1;
   }
 
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({
@@ -110,6 +123,10 @@
     return `<button class="sound-button" type="button" aria-pressed="${armed}" aria-label="${label}" title="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/>${waves}</svg></button>`;
   }
 
+  function renderSoundRepeats(field, value) {
+    return `<label class="field">Повторять звук<select data-field="${field}">${SOUND_REPEATS.map((count) => `<option value="${count}" ${soundRepeats(value) === count ? "selected" : ""}>${count === "continuous" ? "Постоянно, пока тревога активна" : count === 1 ? "1 раз" : `${count} раз`}</option>`).join("")}</select></label>`;
+  }
+
   function layoutAttributes(config) {
     const { columns, rows } = config.grid_options || {};
     if (!Number.isFinite(rows)) return 'data-layout="full"';
@@ -155,6 +172,7 @@
         blink_value: Boolean(threshold.blink_value),
         sound_enabled: Boolean(threshold.sound_enabled),
         sound: SOUNDS[threshold.sound] ? threshold.sound : "soft_chime",
+        sound_repeats: soundRepeats(threshold.sound_repeats),
         message: String(threshold.message || ""),
       };
     });
@@ -183,6 +201,7 @@
       leak_blink_message: Boolean(config.leak_blink_message),
       leak_sound_enabled: Boolean(config.leak_sound_enabled),
       leak_sound: SOUNDS[config.leak_sound] ? config.leak_sound : "soft_chime",
+      leak_sound_repeats: soundRepeats(config.leak_sound_repeats),
       thresholds,
     };
   }
@@ -386,6 +405,9 @@
       this._lastThresholdIndex = -1;
       this._lastLeakState = "unavailable";
       this._soundArmed = false;
+      this._alarmTimer = null;
+      this._alarmToken = 0;
+      this._activeOscillators = new Set();
       this._sensorAt = NaN;
       this._sensorSource = null;
       this._sensorPacketCount = undefined;
@@ -406,9 +428,10 @@
       this._ageTimer = setInterval(() => this._updatePacketAge(), 500);
     }
 
-    disconnectedCallback() { clearInterval(this._ageTimer); }
+    disconnectedCallback() { clearInterval(this._ageTimer); this._stopAlarmSound(); }
 
     setConfig(config) {
+      this._stopAlarmSound();
       this._config = normalizeConfig(config);
       this._hasSeenHass = false;
       this._lastThresholdIndex = -1;
@@ -429,21 +452,51 @@
         if (this._hasSeenHass && [entity, ids.source, ids.battery, ids.connection].every((id) => previousHass?.states?.[id] === hass?.states?.[id])) return;
         if (this._config.mode === "leak") {
           const state = leakState(hass?.states?.[this._config.state_entity || this._config.entity]?.state, this._config.leak_invert);
-          if (this._hasSeenHass && state === "wet" && this._lastLeakState !== "wet" && this._config.leak_sound_enabled && this._soundArmed) {
-            playSound(this._config.leak_sound);
+          if (state !== this._lastLeakState) {
+            this._stopAlarmSound();
+            if (this._hasSeenHass && state === "wet" && this._config.leak_sound_enabled) {
+              this._startAlarmSound(this._config.leak_sound, this._config.leak_sound_repeats);
+            }
           }
           this._lastLeakState = state;
         } else {
           const reading = evaluate(this._config, hass?.states?.[this._config.entity]?.state);
           const index = reading.threshold ? this._config.thresholds.indexOf(reading.threshold) : -1;
-          if (this._hasSeenHass && index !== this._lastThresholdIndex && reading.threshold?.sound_enabled && this._soundArmed) {
-            playSound(reading.threshold.sound);
+          if (index !== this._lastThresholdIndex) {
+            this._stopAlarmSound();
+            if (this._hasSeenHass && reading.threshold?.sound_enabled) {
+              this._startAlarmSound(reading.threshold.sound, reading.threshold.sound_repeats);
+            }
           }
           this._lastThresholdIndex = index;
         }
         this._hasSeenHass = true;
       }
       this._render();
+    }
+
+    _stopAlarmSound() {
+      clearTimeout(this._alarmTimer);
+      this._alarmTimer = null;
+      this._alarmToken += 1;
+      for (const oscillator of this._activeOscillators) {
+        try { oscillator.stop(audioContext?.currentTime || 0); } catch (_) { /* Already stopped. */ }
+      }
+      this._activeOscillators.clear();
+    }
+
+    _startAlarmSound(name, repeats) {
+      if (!this._soundArmed) return;
+      this._stopAlarmSound();
+      const token = this._alarmToken;
+      let remaining = repeats === "continuous" ? Infinity : repeats;
+      const playNext = () => {
+        if (!this._soundArmed || token !== this._alarmToken || remaining <= 0) return;
+        if (!playSound(name, this._activeOscillators)) return;
+        remaining -= 1;
+        if (remaining > 0) this._alarmTimer = setTimeout(playNext, soundDuration(name) + 300);
+      };
+      playNext();
     }
 
     _telemetry(available) {
@@ -517,13 +570,18 @@
     async _toggleSound() {
       if (this._soundArmed) {
         this._soundArmed = false;
+        this._stopAlarmSound();
       } else {
         this._soundArmed = await unlockAudio();
         if (this._soundArmed) {
-          if (this._config.mode === "leak") playSound(this._config.leak_sound_enabled ? this._config.leak_sound : null);
-          else {
+          if (this._config.mode === "leak") {
+            const wet = leakState(this._hass?.states?.[this._config.state_entity || this._config.entity]?.state, this._config.leak_invert) === "wet";
+            if (wet && this._config.leak_sound_enabled) this._startAlarmSound(this._config.leak_sound, this._config.leak_sound_repeats);
+            else playSound(this._config.leak_sound, this._activeOscillators);
+          } else {
             const active = evaluate(this._config, this._hass?.states?.[this._config.entity]?.state).threshold;
-            playSound(active?.sound_enabled ? active.sound : this._config.thresholds.find((item) => item.sound_enabled)?.sound);
+            if (active?.sound_enabled) this._startAlarmSound(active.sound, active.sound_repeats);
+            else playSound(this._config.thresholds.find((item) => item.sound_enabled)?.sound, this._activeOscillators);
           }
         }
       }
@@ -663,10 +721,10 @@
         ${field("Обычный цвет", "base_color", color(c.base_color), "color")}
         <label class="field ring-field">Толщина заполнения круга (0–10)<output data-ring-output>${c.ring_thickness ?? 2}</output><input data-field="ring_thickness" type="range" min="0" max="10" step="1" value="${escapeHtml(c.ring_thickness ?? 2)}"></label>
         <p class="heading">Пороги</p><p class="help">Цвет и сообщение меняются при достижении порога. Самый строгий достигнутый порог имеет приоритет.</p>
-        ${(c.thresholds || []).map((threshold, index) => `<div class="threshold" data-index="${index}"><div class="threshold-head">Порог ${index + 1}<button type="button" data-action="remove">Удалить</button></div><div class="grid">${field("Значение", "value", threshold.value, "number", 'step="any"')}${field("Цвет", "color", color(threshold.color, "#ffad43"), "color")}</div>${field("Сообщение внутри карточки", "message", threshold.message, "text", 'maxlength="120"')}<label class="check"><input type="checkbox" data-field="alert" ${threshold.alert ? "checked" : ""}> Мигающее предупреждение</label><label class="check"><input type="checkbox" data-field="blink_value" ${threshold.blink_value ? "checked" : ""}> Мигать значению внутри круга</label><label class="check"><input type="checkbox" data-field="sound_enabled" ${threshold.sound_enabled ? "checked" : ""}> Звуковое оповещение</label><div class="sound-choice"><label class="field">Звук<select data-field="sound">${Object.entries(SOUNDS).map(([key, preset]) => `<option value="${key}" ${(threshold.sound || "soft_chime") === key ? "selected" : ""}>${preset.label}</option>`).join("")}</select></label><button type="button" data-action="preview-sound" aria-label="Прослушать выбранный звук">▶ Прослушать</button></div></div>`).join("")}
+        ${(c.thresholds || []).map((threshold, index) => `<div class="threshold" data-index="${index}"><div class="threshold-head">Порог ${index + 1}<button type="button" data-action="remove">Удалить</button></div><div class="grid">${field("Значение", "value", threshold.value, "number", 'step="any"')}${field("Цвет", "color", color(threshold.color, "#ffad43"), "color")}</div>${field("Сообщение внутри карточки", "message", threshold.message, "text", 'maxlength="120"')}<label class="check"><input type="checkbox" data-field="alert" ${threshold.alert ? "checked" : ""}> Мигающее предупреждение</label><label class="check"><input type="checkbox" data-field="blink_value" ${threshold.blink_value ? "checked" : ""}> Мигать значению внутри круга</label><label class="check"><input type="checkbox" data-field="sound_enabled" ${threshold.sound_enabled ? "checked" : ""}> Звуковое оповещение</label><div class="sound-choice"><label class="field">Звук<select data-field="sound">${Object.entries(SOUNDS).map(([key, preset]) => `<option value="${key}" ${(threshold.sound || "soft_chime") === key ? "selected" : ""}>${preset.label}</option>`).join("")}</select></label><button type="button" data-action="preview-sound" aria-label="Прослушать выбранный звук">▶ Прослушать</button></div>${renderSoundRepeats("sound_repeats", threshold.sound_repeats)}</div>`).join("")}
         <button type="button" class="add" data-action="add">+ Добавить порог</button><p class="note">Состояние датчика обновляется автоматически из Home Assistant.</p>
         </div>
-        ${isLeak ? `<div class="leak-settings"><p class="heading">Состояние протечки</p><p class="help">Основной датчик используется автоматически. Допустимы on/off, true/false и 1/0. При необходимости можно выбрать отдельный источник состояния.</p><label class="field">Источник состояния протечки (необязательно)<input data-field="state_entity" type="text" list="cf-state-entities" value="${escapeHtml(c.state_entity || "")}" placeholder="${escapeHtml(c.entity || "binary_sensor.water_leak")}"></label><div class="state-info" data-state-info></div><details class="state-debug"><summary>Данные датчика и связь</summary><pre data-state-attributes></pre></details><div class="grid">${field("Надпись: сухо", "dry_text", c.dry_text || "Сухо — протечки нет")}${field("Надпись: протечка", "wet_text", c.wet_text || "Протечка обнаружена")}</div><div class="grid">${field("Текст в норме", "dry_message", c.dry_message || "")}${field("Текст оповещения", "wet_message", c.wet_message ?? "Обнаружена вода")}</div><div class="grid">${field("Цвет: сухо", "base_color", color(c.base_color), "color")}${field("Цвет: протечка", "leak_color", color(c.leak_color, "#ff536f"), "color")}</div><label class="field">Стиль индикатора<select data-field="style">${styleOptions}</select></label><label class="field ring-field">Толщина кольца (0–10)<output data-ring-output>${c.ring_thickness ?? 2}</output><input data-field="ring_thickness" type="range" min="0" max="10" step="1" value="${escapeHtml(c.ring_thickness ?? 2)}"></label><label class="check"><input type="checkbox" data-field="leak_invert" ${c.leak_invert ? "checked" : ""}> Инвертировать состояние</label><label class="check"><input type="checkbox" data-field="leak_alert" ${c.leak_alert !== false ? "checked" : ""}> Мигать карточкой при протечке</label><label class="check"><input type="checkbox" data-field="leak_blink_icon" ${c.leak_blink_icon ? "checked" : ""}> Мигать иконкой при протечке</label><label class="check"><input type="checkbox" data-field="leak_blink_message" ${c.leak_blink_message ? "checked" : ""}> Мигать текстом оповещения</label><label class="check"><input type="checkbox" data-field="leak_sound_enabled" ${c.leak_sound_enabled ? "checked" : ""}> Звуковое оповещение при протечке</label><div class="sound-choice"><label class="field">Звук<select data-field="leak_sound">${Object.entries(SOUNDS).map(([key, preset]) => `<option value="${key}" ${(c.leak_sound || "soft_chime") === key ? "selected" : ""}>${preset.label}</option>`).join("")}</select></label><button type="button" data-action="preview-leak-sound">▶ Прослушать</button></div></div>` : ""}
+        ${isLeak ? `<div class="leak-settings"><p class="heading">Состояние протечки</p><p class="help">Основной датчик используется автоматически. Допустимы on/off, true/false и 1/0. При необходимости можно выбрать отдельный источник состояния.</p><label class="field">Источник состояния протечки (необязательно)<input data-field="state_entity" type="text" list="cf-state-entities" value="${escapeHtml(c.state_entity || "")}" placeholder="${escapeHtml(c.entity || "binary_sensor.water_leak")}"></label><div class="state-info" data-state-info></div><details class="state-debug"><summary>Данные датчика и связь</summary><pre data-state-attributes></pre></details><div class="grid">${field("Надпись: сухо", "dry_text", c.dry_text || "Сухо — протечки нет")}${field("Надпись: протечка", "wet_text", c.wet_text || "Протечка обнаружена")}</div><div class="grid">${field("Текст в норме", "dry_message", c.dry_message || "")}${field("Текст оповещения", "wet_message", c.wet_message ?? "Обнаружена вода")}</div><div class="grid">${field("Цвет: сухо", "base_color", color(c.base_color), "color")}${field("Цвет: протечка", "leak_color", color(c.leak_color, "#ff536f"), "color")}</div><label class="field">Стиль индикатора<select data-field="style">${styleOptions}</select></label><label class="field ring-field">Толщина кольца (0–10)<output data-ring-output>${c.ring_thickness ?? 2}</output><input data-field="ring_thickness" type="range" min="0" max="10" step="1" value="${escapeHtml(c.ring_thickness ?? 2)}"></label><label class="check"><input type="checkbox" data-field="leak_invert" ${c.leak_invert ? "checked" : ""}> Инвертировать состояние</label><label class="check"><input type="checkbox" data-field="leak_alert" ${c.leak_alert !== false ? "checked" : ""}> Мигать карточкой при протечке</label><label class="check"><input type="checkbox" data-field="leak_blink_icon" ${c.leak_blink_icon ? "checked" : ""}> Мигать иконкой при протечке</label><label class="check"><input type="checkbox" data-field="leak_blink_message" ${c.leak_blink_message ? "checked" : ""}> Мигать текстом оповещения</label><label class="check"><input type="checkbox" data-field="leak_sound_enabled" ${c.leak_sound_enabled ? "checked" : ""}> Звуковое оповещение при протечке</label><div class="sound-choice"><label class="field">Звук<select data-field="leak_sound">${Object.entries(SOUNDS).map(([key, preset]) => `<option value="${key}" ${(c.leak_sound || "soft_chime") === key ? "selected" : ""}>${preset.label}</option>`).join("")}</select></label><button type="button" data-action="preview-leak-sound">▶ Прослушать</button></div>${renderSoundRepeats("leak_sound_repeats", c.leak_sound_repeats)}</div>` : ""}
       </div>`;
       this._renderEntities();
       this._renderStateInfo();
@@ -718,7 +776,7 @@
         void unlockAudio().then((ready) => { if (ready) playSound(SOUNDS[this._config.leak_sound] ? this._config.leak_sound : "soft_chime"); });
         return;
       }
-      if (button.dataset.action === "add") this._config.thresholds.push({ value: this._config.direction === "above" ? 70 : 30, color: "#ffad43", message: "", alert: false, blink_value: false, sound_enabled: false, sound: "soft_chime" });
+      if (button.dataset.action === "add") this._config.thresholds.push({ value: this._config.direction === "above" ? 70 : 30, color: "#ffad43", message: "", alert: false, blink_value: false, sound_enabled: false, sound: "soft_chime", sound_repeats: 1 });
       if (button.dataset.action === "remove") this._config.thresholds.splice(Number(button.closest("[data-index]").dataset.index), 1);
       this._render();
       this._emit();
