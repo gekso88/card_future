@@ -5,7 +5,7 @@
   const CARD_TAG = "card-future";
   const EDITOR_TAG = "card-future-editor";
   const MIN_GRID_SIZE = 3;
-  const MIN_GRID_ROWS = 3;
+  const MIN_GRID_ROWS = 2;
   const DEFAULT_COLOR = "#26d8f5";
   const DEFAULT_THRESHOLDS = [];
   const SOUNDS = {
@@ -100,7 +100,9 @@
     if (!Number.isFinite(rows)) return 'data-layout="full"';
     const width = Number.isFinite(columns) ? columns : 12;
     const layout = rows <= MIN_GRID_ROWS
-      ? width <= MIN_GRID_SIZE ? "compact" : width <= 6 ? "summary" : "scale"
+      ? width <= MIN_GRID_SIZE ? "compact" : "summary"
+      : rows <= MIN_GRID_SIZE
+        ? width <= MIN_GRID_SIZE ? "compact" : width <= 6 ? "summary" : "scale"
       : width <= MIN_GRID_SIZE ? "vertical" : "full";
     return `data-layout="${layout}" data-fixed-rows data-grid-rows="${rows}"`;
   }
@@ -281,6 +283,11 @@
     [data-layout="vertical"] .packet-age{margin-top:auto}
     [data-layout="vertical"][data-grid-rows="4"] :is(.title,.leak-top,.message,.leak-message,.sound-button,.signal-label){display:none}
     [data-layout="vertical"][data-grid-rows="4"] .gauge{width:min(98px,calc(100cqw - 20px))}
+    [data-grid-rows="2"] .gauge{width:min(80px,calc(100cqw - 20px));height:auto;aspect-ratio:1}
+    [data-grid-rows="2"] .number{font-size:clamp(14px,7cqw,20px)}
+    [data-grid-rows="2"] :is(.bottom,.packet-age){display:none}
+    [data-grid-rows="2"][data-layout="compact"] :is(.main,.leak-main){gap:3px}
+    [data-grid-rows="2"][data-layout="compact"] .gauge{width:min(74px,calc(100cqw - 20px))}
     @container(max-width:320px){
       [data-layout="full"] :is(.main,.leak-main){flex-direction:column;align-items:stretch;gap:10px}
       [data-layout="full"] .gauge{align-self:center;max-width:100%;height:auto;aspect-ratio:1}
