@@ -11,7 +11,7 @@ global.HTMLElement = class {
 };
 global.customElements = { get: (tag) => elements.get(tag), define: (tag, klass) => elements.set(tag, klass) };
 global.window = { customCards: [] };
-const { normalizeConfig, evaluate, leakState } = require('../card-future.js');
+const { normalizeConfig, evaluate, leakState, sensorHealth } = require('../card-future.js');
 
 const config = normalizeConfig({ entity: 'sensor.soil_moisture', min: 0, max: 100, direction: 'below', thresholds: [
   { value: 30, color: '#ffad43', message: 'Низкая влажность' },
@@ -49,6 +49,46 @@ test('reads a Home Assistant sensor state and selects the strictest threshold', 
   assert.equal(danger.threshold.color, '#ff536f');
   assert.equal(danger.threshold.alert, true);
   assert.equal(danger.percent, 10);
+});
+
+test('sensor health changes from green to orange and blinking red', () => {
+  const now = 1000000;
+  assert.equal(sensorHealth(true, now, now).level, 'healthy');
+  assert.equal(sensorHealth(true, now - 59999, now).level, 'healthy');
+  assert.equal(sensorHealth(true, now - 60000, now).level, 'warning');
+  assert.equal(sensorHealth(true, now - 120000, now).level, 'danger');
+  assert.equal(sensorHealth(false, now, now).level, 'danger');
+  assert.equal(sensorHealth(true, NaN, now).level, 'unknown');
+});
+
+test('sensor icon updates on the age timer without a new Home Assistant state', (context) => {
+  const card = new (elements.get('card-future'))();
+  const indicator = { classList: {}, setAttribute(name, value) { this[name] = value; } };
+  card.shadowRoot.querySelector = (selector) => selector === '.sensor-health' ? indicator : null;
+  card._sensorAvailable = true;
+  context.mock.method(Date, 'now', () => 1000000);
+  card._sensorAt = 940000;
+  card._updatePacketAge();
+  assert.equal(indicator.className, 'sensor-health warning');
+  card._sensorAt = 880000;
+  card._updatePacketAge();
+  assert.equal(indicator.className, 'sensor-health danger');
+  assert.equal(indicator['aria-label'], 'Нет данных от датчика более 2 минут');
+});
+
+test('controller may be online while the selected sensor has stopped reporting', () => {
+  const Card = elements.get('card-future');
+  const card = new Card();
+  const now = Date.now();
+  card.setConfig({ entity: 'sensor.humidity', connection_entity: 'binary_sensor.receiver_connection' });
+  card.hass = { states: {
+    'sensor.humidity': { state: '42', attributes: {}, last_reported: new Date(now - 130000).toISOString() },
+    'binary_sensor.receiver_connection': { state: 'on', attributes: {}, last_updated: new Date(now).toISOString() },
+  } };
+  assert.match(card.shadowRoot.innerHTML, /class="network"[^>]*Контроллер в сети/);
+  assert.match(card.shadowRoot.innerHTML, /class="sensor-health danger"/);
+  assert.doesNotMatch(card.shadowRoot.innerHTML, /В НОРМЕ/);
+  assert.doesNotMatch(card.shadowRoot.innerHTML, /<div class="status-block/);
 });
 
 test('higher thresholds work and normal readings use the base color', () => {
@@ -149,7 +189,8 @@ test('sound plays on threshold entry, not on every state update', async () => {
   assert.match(card.shadowRoot.innerHTML, /Включить звук/);
   await card._toggleSound();
   assert.equal(card._soundArmed, true);
-  assert.match(card.shadowRoot.innerHTML, /Звук включён/);
+  assert.match(card.shadowRoot.innerHTML, /aria-pressed="true" aria-label="Выключить звуковые оповещения"/);
+  assert.match(card.shadowRoot.innerHTML, /M16 8a5 5 0 0 1 0 8/);
   starts.length = 0;
   card.hass = { states: { 'sensor.one': { state: '25', attributes: {} } } };
   assert.equal(starts.length, 2);
@@ -335,7 +376,8 @@ test('numeric radio card uses the matching battery and connection, and tracks re
     } };
   };
   receive('on', 10, initial - 11000, 1000);
-  assert.match(card.shadowRoot.innerHTML, /class="network"[^>]*Датчик в сети/);
+  assert.match(card.shadowRoot.innerHTML, /class="network"[^>]*Контроллер в сети/);
+  assert.match(card.shadowRoot.innerHTML, /class="sensor-health healthy"/);
   assert.match(card.shadowRoot.innerHTML, /<span class="battery battery-low"[^>]*>21%<\/span>/);
   assert.match(ageLabel.textContent, /12 с назад/);
   receive('on', 11, initial);
