@@ -25,6 +25,21 @@ test('registers a Lovelace custom card and visual editor', () => {
   assert.equal(typeof elements.get('card-future').getConfigElement, 'function');
 });
 
+test('both card modes share the Sections grid limits and follow the selected dimensions', () => {
+  const Card = elements.get('card-future');
+  for (const mode of ['numeric', 'leak']) {
+    const card = new Card();
+    assert.deepEqual(card.getGridOptions(), { columns: 12, rows: 'auto', min_columns: 3, min_rows: 3 });
+    for (const [columns, rows, expected] of [
+      [3, 3, 'compact'], [6, 3, 'summary'], [9, 3, 'scale'],
+      [3, 4, 'full'], [9, 4, 'full'], [12, 3, 'full'], [3, 'auto', 'full'],
+    ]) {
+      card.setConfig({ entity: 'sensor.example', mode, grid_options: { columns, rows } });
+      assert.match(card.shadowRoot.innerHTML, new RegExp(`<ha-card data-layout="${expected}"${rows === 'auto' ? ' class' : ' data-fixed-rows'}`));
+    }
+  }
+});
+
 test('reads a Home Assistant sensor state and selects the strictest threshold', () => {
   assert.equal(evaluate(config, '30').threshold.color, '#ffad43');
   const danger = evaluate(config, '10');
