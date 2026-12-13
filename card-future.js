@@ -279,7 +279,7 @@
     :is([data-layout="compact"],[data-layout="summary"],[data-layout="scale"]) .number{font-size:clamp(14px,9cqw,29px);letter-spacing:-.6px}
     :is([data-layout="compact"],[data-layout="summary"],[data-layout="scale"]) .number small{font-size:.55em}
     :is([data-layout="compact"],[data-layout="summary"],[data-layout="scale"]) .leak-icon{display:block;width:55%;height:55%}
-    :is([data-layout="compact"],[data-layout="summary"]) :is(.bar,.range,.status-block,.leak-state,.leak-segments,.leak-message,.sound-button){display:none}
+    :is([data-layout="compact"],[data-layout="summary"]) :is(.bar,.range,.status-block,.leak-state,.leak-segments,.leak-message){display:none}
     [data-layout="compact"] :is(.main,.leak-main){display:flex;flex-direction:column;align-items:center;gap:7px;margin:0}
     [data-layout="compact"] :is(.detail,.detail-head,.leak-detail){display:contents}
     [data-layout="compact"] .gauge{width:clamp(48px,calc(100cqw - 20px),118px)}
@@ -315,7 +315,7 @@
     [data-layout="vertical"] .leak-state{font-size:13px}
     [data-layout="vertical"] .leak-segments i{height:8px}
     [data-layout="vertical"] .packet-age{margin-top:auto}
-    [data-layout="vertical"][data-grid-rows="4"] :is(.title,.leak-top,.message,.leak-message,.sound-button,.signal-label){display:none}
+    [data-layout="vertical"][data-grid-rows="4"] :is(.title,.leak-top,.message,.leak-message,.signal-label){display:none}
     [data-layout="vertical"][data-grid-rows="4"] .gauge{width:min(98px,calc(100cqw - 20px))}
     [data-grid-rows="2"] .gauge{width:min(80px,calc(100cqw - 20px));height:auto;aspect-ratio:1}
     [data-grid-rows="2"] .number{font-size:clamp(14px,7cqw,20px)}
@@ -367,8 +367,12 @@
     @keyframes sensor-pulse{50%{opacity:.25}}
     ha-card .sound-button{display:flex;align-items:center;justify-content:center;width:28px;height:28px;margin:8px 0 0 auto;padding:0}
     ha-card .sound-button svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-    .leak-card .sound-button{align-self:flex-end;margin-left:auto}
-    .status-block.sound-only{min-height:0;background:none;padding:0;margin-top:8px}
+    ha-card .telemetry{gap:4px;padding-right:0;max-width:100%;align-self:flex-start}
+    ha-card .telemetry .sound-button{display:flex;flex:none;align-self:center;width:22px;height:22px;margin:0;padding:0}
+    ha-card .telemetry .sound-button svg{width:15px;height:15px}
+    ha-card .detail-head{justify-content:space-between}
+    ha-card[data-layout="compact"] .telemetry{align-self:flex-start}
+    ha-card .leak-detail>.telemetry{align-self:flex-start}
     @media(prefers-reduced-motion:reduce){.sensor-health.danger{animation:none}}
   `;
 
@@ -488,7 +492,8 @@
         this._packetAt = Date.parse(reading?.last_reported || reading?.last_updated || "");
       }
       const label = link || config.connection_entity ? online ? "Контроллер в сети" : "Нет связи с контроллером" : online ? "Связь доступна" : "Нет связи";
-      return `<span class="telemetry"><span class="network${online ? "" : " offline"}" role="img" aria-label="${label}" title="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9a14 14 0 0 1 18 0M6 13a9 9 0 0 1 12 0m-9 4a4.5 4.5 0 0 1 6 0m-3 4h.01"/>${online ? "" : '<path d="m3 3 18 18"/>'}</svg></span><span class="sensor-health ${health.level}" role="img" aria-label="${health.label}" title="${health.label}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="5" rx="2.5"/><path d="M9 11a4 4 0 0 0 6 0M6 14a8 8 0 0 0 12 0M3 17a12 12 0 0 0 18 0"/></svg></span>${batteryBadge(battery)}</span>`;
+      const hasSound = config.mode === "leak" ? config.leak_sound_enabled : config.thresholds.some((threshold) => threshold.sound_enabled);
+      return `<span class="telemetry"><span class="network${online ? "" : " offline"}" role="img" aria-label="${label}" title="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9a14 14 0 0 1 18 0M6 13a9 9 0 0 1 12 0m-9 4a4.5 4.5 0 0 1 6 0m-3 4h.01"/>${online ? "" : '<path d="m3 3 18 18"/>'}</svg></span><span class="sensor-health ${health.level}" role="img" aria-label="${health.label}" title="${health.label}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="5" rx="2.5"/><path d="M9 11a4 4 0 0 0 6 0M6 14a8 8 0 0 0 12 0M3 17a12 12 0 0 0 18 0"/></svg></span>${batteryBadge(battery)}${hasSound ? renderSoundButton(this._soundArmed) : ""}</span>`;
     }
 
     _updatePacketAge() {
@@ -540,12 +545,11 @@
       const status = !reading.available ? "НЕТ ДАННЫХ" : alert ? "ТРЕБУЕТ ВНИМАНИЯ" : active ? "ПОРОГ ДОСТИГНУТ" : "";
       const displayValue = reading.available ? Number.isInteger(reading.value) ? String(reading.value) : String(Math.round(reading.value * 10) / 10) : "—";
       const canOpen = Boolean(this._hass && entity);
-      const hasSound = config.thresholds.some((threshold) => threshold.sound_enabled);
       const unavailableMessage = !reading.available ? `<div class="message unavailable">${entity ? "Датчик недоступен или его значение не число" : "Сущность не найдена: " + escapeHtml(config.entity)}</div>` : "";
-      const statusBlock = status || message || unavailableMessage || hasSound ? `<div class="status-block ${status || message || unavailableMessage ? "" : "sound-only"}">${status ? `<span class="status"><i></i>${status}</span>` : ""}${message ? `<div class="message ${alert ? "alert-message" : ""}" ${alert ? 'role="alert"' : ""}>${escapeHtml(message)}</div>` : ""}${unavailableMessage}${hasSound ? renderSoundButton(this._soundArmed) : ""}</div>` : "";
+      const statusBlock = status || message || unavailableMessage ? `<div class="status-block">${status ? `<span class="status"><i></i>${status}</span>` : ""}${message ? `<div class="message ${alert ? "alert-message" : ""}" ${alert ? 'role="alert"' : ""}>${escapeHtml(message)}</div>` : ""}${unavailableMessage}</div>` : "";
       this.shadowRoot.innerHTML = `<style>${CARD_CSS}</style><ha-card ${layoutAttributes(config)} class="${alert ? "alert " : ""}${canOpen ? "clickable " : ""}${config.ring_thickness === 0 ? "ring-zero" : ""}" style="${circleStyle(config)}--accent:${reading.color};--progress:${reading.percent}%;--arc-progress:${reading.percent * 2.7}deg;--ring-inner:${72 - config.ring_thickness * 2}%;--ring-inner-solid:${73 - config.ring_thickness * 2}%" ${canOpen ? 'tabindex="0" role="button"' : ""} aria-label="${escapeHtml(name)}: ${escapeHtml(displayValue)} ${escapeHtml(unit)}. ${status || "Данные получены"}">
         <div class="title">${escapeHtml(name)}</div>
-        <div class="main"><div class="gauge ${config.style} ${blinkValue ? "blink-value" : ""}"><div class="track"></div><div class="gauge-core"></div><div class="reading"><span class="number">${escapeHtml(displayValue)}<small>${escapeHtml(unit)}</small></span></div></div><div class="detail"><div class="detail-head"><strong>${escapeHtml(displayValue)}<small>${escapeHtml(unit)}</small></strong>${this._telemetry(reading.available)}</div>${config.label && config.label !== "SENSOR / LIVE" ? `<span class="signal-label">${escapeHtml(config.label)}</span>` : ""}<span class="bar"><i></i></span><span class="range">${config.min} — ${config.max} ${escapeHtml(unit)}</span>${statusBlock}</div></div><div class="bottom"></div><small class="packet-age"></small>
+        <div class="main"><div class="gauge ${config.style} ${blinkValue ? "blink-value" : ""}"><div class="track"></div><div class="gauge-core"></div><div class="reading"><span class="number">${escapeHtml(displayValue)}<small>${escapeHtml(unit)}</small></span></div></div><div class="detail"><div class="detail-head">${this._telemetry(reading.available)}<strong>${escapeHtml(displayValue)}<small>${escapeHtml(unit)}</small></strong></div>${config.label && config.label !== "SENSOR / LIVE" ? `<span class="signal-label">${escapeHtml(config.label)}</span>` : ""}<span class="bar"><i></i></span><span class="range">${config.min} — ${config.max} ${escapeHtml(unit)}</span>${statusBlock}</div></div><div class="bottom"></div><small class="packet-age"></small>
       </ha-card>`;
       this._updatePacketAge();
       const soundButton = this.shadowRoot.querySelector(".sound-button");
@@ -577,7 +581,7 @@
       const drop = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C9 7 5 11 5 15a7 7 0 0 0 14 0c0-4-4-8-7-13z"/>${wet ? "" : '<path d="M3 3l18 18"/>'}</svg>`;
       this.shadowRoot.innerHTML = `<style>${CARD_CSS}</style><ha-card ${layoutAttributes(config)} class="leak-card ${wet ? "is-wet " : ""}${alert ? "alert " : ""}${canOpen ? "clickable " : ""}${config.ring_thickness === 0 ? "ring-zero" : ""}" style="${circleStyle(config)}--accent:${accent};--progress:${wet ? 100 : 0}%;--arc-progress:${wet ? 270 : 0}deg;--ring-inner:${72 - config.ring_thickness * 2}%;--ring-inner-solid:${73 - config.ring_thickness * 2}%;" ${canOpen ? 'tabindex="0" role="button"' : ""} aria-label="${escapeHtml(name)}: ${escapeHtml(status)}">
         <div class="leak-top"><div class="title">${escapeHtml(name)}</div></div>
-        <div class="leak-main"><div class="gauge leak-gauge ${config.style} ${wet && config.leak_blink_icon ? "blink-icon" : ""}"><div class="track"></div><div class="gauge-core"></div><span class="leak-icon">${faucet}</span></div><div class="leak-detail">${this._telemetry(available)}<div class="leak-state" ${alert ? 'role="alert"' : ""}>${drop}${escapeHtml(status)}</div><div class="leak-segments" aria-hidden="true">${"<i></i>".repeat(12)}</div>${message ? `<div class="leak-message ${wet && config.leak_blink_message ? "alert-message" : ""}" ${wet ? 'role="alert"' : ""}>${escapeHtml(message)}</div>` : ""}${config.leak_sound_enabled ? renderSoundButton(this._soundArmed) : ""}</div></div><div class="bottom"></div><small class="packet-age"></small>
+        <div class="leak-main"><div class="gauge leak-gauge ${config.style} ${wet && config.leak_blink_icon ? "blink-icon" : ""}"><div class="track"></div><div class="gauge-core"></div><span class="leak-icon">${faucet}</span></div><div class="leak-detail">${this._telemetry(available)}<div class="leak-state" ${alert ? 'role="alert"' : ""}>${drop}${escapeHtml(status)}</div><div class="leak-segments" aria-hidden="true">${"<i></i>".repeat(12)}</div>${message ? `<div class="leak-message ${wet && config.leak_blink_message ? "alert-message" : ""}" ${wet ? 'role="alert"' : ""}>${escapeHtml(message)}</div>` : ""}</div></div><div class="bottom"></div><small class="packet-age"></small>
       </ha-card>`;
       this._updatePacketAge();
       const soundButton = this.shadowRoot.querySelector(".sound-button");

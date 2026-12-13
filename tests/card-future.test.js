@@ -187,6 +187,7 @@ test('sound plays on threshold entry, not on every state update', async () => {
   card.setConfig({ entity: 'sensor.one', thresholds: [{ value: 30, sound_enabled: true, sound: 'soft_chime' }] });
   card.hass = { states: { 'sensor.one': { state: '50', attributes: {} } } };
   assert.match(card.shadowRoot.innerHTML, /Включить звук/);
+  assert.match(card.shadowRoot.innerHTML, /class="telemetry">.*class="network.*class="sensor-health.*class="battery.*class="sound-button"/);
   await card._toggleSound();
   assert.equal(card._soundArmed, true);
   assert.match(card.shadowRoot.innerHTML, /aria-pressed="true" aria-label="Выключить звуковые оповещения"/);
@@ -257,8 +258,8 @@ test('temperature detail shows sensor value and Celsius instead of scale percent
   card.setConfig({ entity: 'sensor.room_temperature', min: 0, max: 60 });
   card.hass = { states: { 'sensor.room_temperature': { state: '25', attributes: { unit_of_measurement: '°C' } } } };
   assert.match(card.shadowRoot.innerHTML, /--progress:42%/);
-  assert.match(card.shadowRoot.innerHTML, /<div class="detail-head"><strong>25<small>°C<\/small><\/strong>/);
-  assert.doesNotMatch(card.shadowRoot.innerHTML, /<div class="detail-head"><strong>42<small>%<\/small><\/strong>/);
+  assert.match(card.shadowRoot.innerHTML, /<div class="detail-head"><span class="telemetry">.*<strong>25<small>°C<\/small><\/strong>/);
+  assert.doesNotMatch(card.shadowRoot.innerHTML, /<strong>42<small>%<\/small><\/strong>/);
 });
 
 test('moisture binary sensor maps off to dry and on to wet', () => {
@@ -295,6 +296,15 @@ test('leak card keeps the design and changes status color on water detection', (
   card.hass = hass('unavailable');
   assert.match(card.shadowRoot.innerHTML, /Нет данных/);
   assert.doesNotMatch(card.shadowRoot.innerHTML, /leak-card is-wet/);
+});
+
+test('compact leak card keeps the sound control next to the telemetry icons', () => {
+  const Card = elements.get('card-future');
+  const card = new Card();
+  card.setConfig({ entity: 'binary_sensor.leak', mode: 'leak', leak_sound_enabled: true, grid_options: { columns: 3, rows: 2 } });
+  card.hass = { states: { 'binary_sensor.leak': { state: 'off', attributes: {} } } };
+  assert.match(card.shadowRoot.innerHTML, /data-layout="compact"/);
+  assert.match(card.shadowRoot.innerHTML, /class="telemetry">.*class="network.*class="sensor-health.*class="battery.*class="sound-button"/);
 });
 
 test('editor offers leak mode and suggests moisture binary sensors', () => {
