@@ -143,9 +143,28 @@ test('the active threshold alone controls blinking of the value in the circle', 
   assert.match(card.shadowRoot.innerHTML, /Срочно полить/);
 });
 
-test('all seven gauge styles are accepted', () => {
-  for (const style of ['orbit', 'ring', 'ticks', 'dots', 'arc', 'radar', 'halo']) {
+test('all ten gauge styles are accepted', () => {
+  for (const style of ['orbit', 'ring', 'ticks', 'dots', 'arc', 'radar', 'halo', 'turbine', 'concentric', 'spokes']) {
     assert.equal(normalizeConfig({ entity: 'sensor.one', style }).style, style);
+  }
+});
+
+test('new circular styles are selectable for numeric and leak cards', () => {
+  const Card = elements.get('card-future');
+  const Editor = elements.get('card-future-editor');
+  for (const mode of ['numeric', 'leak']) {
+    const entity = mode === 'leak' ? 'binary_sensor.leak' : 'sensor.one';
+    const editor = new Editor();
+    editor.setConfig({ entity, mode });
+    for (const [style, label] of [['turbine', 'Турбина'], ['concentric', 'Концентрические кольца'], ['spokes', 'Лучевой диск']]) {
+      assert.match(editor.shadowRoot.innerHTML, new RegExp(`<option value="${style}"[^>]*>${label}</option>`));
+      const card = new Card();
+      card.setConfig({ entity, mode, style });
+      card.hass = { states: { [entity]: { state: mode === 'leak' ? 'on' : '42', attributes: {} } } };
+      assert.match(card.shadowRoot.innerHTML.split('</style>')[1], new RegExp(`class="gauge ${mode === 'leak' ? 'leak-gauge ' : ''}${style}`));
+      if (mode === 'numeric') assert.match(card.shadowRoot.innerHTML, /--progress:42%/);
+      if (mode === 'leak') assert.match(card.shadowRoot.innerHTML, /--progress:100%/);
+    }
   }
 });
 
@@ -486,6 +505,22 @@ test('title visibility, font size and top or bottom position work in both card m
     card.setConfig(base);
     markup = card.shadowRoot.innerHTML.split('</style>')[1];
     assert.ok(markup.indexOf('class="title"') < markup.indexOf(mode === 'leak' ? 'class="leak-main"' : 'class="main"'));
+  }
+});
+
+test('enabled title remains visible in card sizes up to six columns and three rows', () => {
+  const Card = elements.get('card-future');
+  for (const mode of ['numeric', 'leak']) {
+    const entity = mode === 'leak' ? 'binary_sensor.leak' : 'sensor.one';
+    for (const [columns, rows] of [[3, 2], [3, 3], [6, 2], [6, 3]]) {
+      const card = new Card();
+      card.setConfig({ entity, mode, name: 'Название датчика', show_title: true, grid_options: { columns, rows } });
+      const markup = card.shadowRoot.innerHTML.split('</style>')[1];
+      assert.match(markup, /data-small-title/);
+      assert.match(markup, /<div class="title">Название датчика<\/div>/);
+      card.setConfig({ entity, mode, name: 'Название датчика', show_title: false, grid_options: { columns, rows } });
+      assert.doesNotMatch(card.shadowRoot.innerHTML.split('</style>')[1], /data-small-title|class="title"/);
+    }
   }
 });
 
