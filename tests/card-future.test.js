@@ -450,6 +450,45 @@ test('updates, linear scale and centered title color can be configured in both m
   }
 });
 
+test('title visibility, font size and top or bottom position work in both card modes', () => {
+  const defaults = normalizeConfig({ entity: 'sensor.one' });
+  assert.equal(defaults.show_title, true);
+  assert.equal(defaults.title_size, null);
+  assert.equal(defaults.title_position, 'top');
+  assert.equal(normalizeConfig({ entity: 'sensor.one', title_size: 5 }).title_size, 10);
+  assert.equal(normalizeConfig({ entity: 'sensor.one', title_size: 90 }).title_size, 48);
+
+  const editor = new (elements.get('card-future-editor'))();
+  editor.setConfig({ entity: 'sensor.one' });
+  assert.match(editor.shadowRoot.innerHTML, /data-field="show_title" checked/);
+  assert.match(editor.shadowRoot.innerHTML, /data-field="title_size" type="number" value="24" min="10" max="48"/);
+  assert.match(editor.shadowRoot.innerHTML, /data-field="title_position"/);
+  assert.match(editor.shadowRoot.innerHTML, /data-field="title_color"/);
+  editor._change({ target: { dataset: { field: 'title_position' }, type: 'select-one', value: 'bottom', closest: () => null } });
+  assert.equal(editor.lastEvent.detail.config.title_position, 'bottom');
+  editor._change({ target: { dataset: { field: 'title_size' }, type: 'number', value: '32', closest: () => null } });
+  assert.equal(editor.lastEvent.detail.config.title_size, 32);
+
+  for (const mode of ['numeric', 'leak']) {
+    const entity = mode === 'leak' ? 'binary_sensor.leak' : 'sensor.one';
+    const card = new (elements.get('card-future'))();
+    const base = { entity, mode, name: 'Мой датчик', title_color: '#ffad43', show_updates: false };
+    card.setConfig({ ...base, title_position: 'bottom', title_size: 32 });
+    card.hass = { states: { [entity]: { state: mode === 'leak' ? 'off' : '42', attributes: {} } } };
+    let markup = card.shadowRoot.innerHTML.split('</style>')[1];
+    assert.match(markup, /class="[^"]*title-at-bottom/);
+    assert.match(markup, /--title-color:#ffad43;--title-size:32px/);
+    assert.ok(markup.indexOf('class="title title-bottom"') > markup.indexOf(mode === 'leak' ? 'class="leak-main"' : 'class="main"'));
+    card.setConfig({ ...base, show_title: false, title_position: 'bottom' });
+    markup = card.shadowRoot.innerHTML.split('</style>')[1];
+    assert.doesNotMatch(markup, /class="title/);
+    assert.doesNotMatch(markup, /title-at-bottom/);
+    card.setConfig(base);
+    markup = card.shadowRoot.innerHTML.split('</style>')[1];
+    assert.ok(markup.indexOf('class="title"') < markup.indexOf(mode === 'leak' ? 'class="leak-main"' : 'class="main"'));
+  }
+});
+
 test('editor offers leak mode and suggests moisture binary sensors', () => {
   const Editor = elements.get('card-future-editor');
   const editor = new Editor();
