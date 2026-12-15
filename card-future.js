@@ -9,6 +9,17 @@
   const DEFAULT_COLOR = "#26d8f5";
   const DEFAULT_THRESHOLDS = [];
   const SOUND_REPEATS = [1, 3, 5, 10, "continuous"];
+  const EXTRA_ICONS = {
+    gauge: { label: "Шкала", path: '<path d="M4 16a8 8 0 1 1 16 0"/><path d="m12 16 4-5"/><circle cx="12" cy="16" r="1"/>' },
+    bolt: { label: "Энергия", path: '<path d="m13 2-9 12h7l-1 8 10-13h-7z"/>' },
+    thermometer: { label: "Температура", path: '<path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0Z"/><path d="M12 9v8"/>' },
+    drop: { label: "Вода", path: '<path d="M12 2C9 7 5 11 5 15a7 7 0 0 0 14 0c0-4-4-8-7-13Z"/>' },
+    sun: { label: "Солнце", path: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M19 5l-1.5 1.5m-11 11L5 19"/>' },
+    fan: { label: "Вентилятор", path: '<circle cx="12" cy="12" r="2"/><path d="M12 10c-2-5-1-8 2-8 3 0 4 4 1 8m-1 3c5-1 8 1 7 4s-5 3-8 0m-3-3c-3 4-7 5-9 2s1-6 6-6"/>' },
+    counter: { label: "Счётчик", path: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h2m2 0h2m2 0h2M7 14h10"/>' },
+    battery: { label: "Батарея", path: '<rect x="2" y="7" width="18" height="10" rx="2"/><path d="M22 10v4M6 12h7"/>' },
+    signal: { label: "Сигнал", path: '<path d="M3 9a14 14 0 0 1 18 0M6 13a9 9 0 0 1 12 0m-9 4a4.5 4.5 0 0 1 6 0m-3 4h.01"/>' },
+  };
   const SOUNDS = {
     soft_chime: { label: "Мягкий колокольчик", notes: [[523, 0, 0.42, 0.12, "sine"], [784, 0.16, 0.55, 0.09, "sine"]] },
     soft_wave: { label: "Мягкая волна", notes: [[392, 0, 0.65, 0.11, "sine", 587], [587, 0.22, 0.5, 0.06, "sine", 784]] },
@@ -116,6 +127,16 @@
     const modifier = level === null ? "unknown" : level < 20 ? "critical" : level < 30 ? "low" : "";
     const label = level === null ? "Заряд батареи неизвестен" : `Заряд батареи ${level}%${modifier === "critical" ? " · критически низкий" : modifier === "low" ? " · низкий" : ""}`;
     return `<span class="battery${modifier ? ` battery-${modifier}` : ""}" style="--battery-level:${level === null ? 0 : value}%" title="${label}" aria-label="${label}">${level === null ? "—" : `${level}%`}</span>`;
+  }
+
+  function extraBadge(entityId, entity, icon) {
+    if (!entityId) return "";
+    const value = numberOr(entity?.state, null);
+    const unit = String(entity?.attributes?.unit_of_measurement ?? "");
+    const name = String(entity?.attributes?.friendly_name ?? "Дополнительный показатель");
+    const shown = value === null ? "—" : Number.isInteger(value) ? String(value) : String(Number(value.toFixed(1)));
+    const label = `${name}: ${shown}${unit ? ` ${unit}` : ""}`;
+    return `<span class="extra-indicator" role="img" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"><svg viewBox="0 0 24 24" aria-hidden="true">${EXTRA_ICONS[icon].path}</svg><span class="extra-value">${escapeHtml(shown)}${unit ? `<small>${escapeHtml(unit)}</small>` : ""}</span></span>`;
   }
 
   function formatPacketAge(seconds) {
@@ -240,6 +261,13 @@
       battery_entity: String(config.battery_entity || "").trim(),
       connection_entity: String(config.connection_entity || "").trim(),
       show_indicators: config.show_indicators !== false,
+      show_network_indicator: config.show_network_indicator === undefined ? config.show_indicators !== false : config.show_network_indicator !== false,
+      show_sensor_indicator: config.show_sensor_indicator === undefined ? config.show_indicators !== false : config.show_sensor_indicator !== false,
+      show_battery_indicator: config.show_battery_indicator === undefined ? config.show_indicators !== false : config.show_battery_indicator !== false,
+      show_sound_indicator: config.show_sound_indicator === undefined ? config.show_indicators !== false : config.show_sound_indicator !== false,
+      show_extra_indicator: config.show_extra_indicator === true,
+      extra_entity: String(config.extra_entity || "").trim(),
+      extra_icon: EXTRA_ICONS[config.extra_icon] ? config.extra_icon : "gauge",
       show_updates: config.show_updates !== false,
       show_linear_indicator: config.show_linear_indicator !== false,
       leak_invert: Boolean(config.leak_invert),
@@ -397,6 +425,7 @@
     @container(max-width:320px){.gauge{width:116px;height:116px}.number{font-size:28px}.signal-label{display:none}.detail strong{font-size:22px}.range{font-size:9px}.title{font-size:16px}}
     @media(prefers-reduced-motion:reduce){.blink-value .number,.blink-icon .leak-icon,.alert,.alert-message,.battery-critical{animation:none}}
     .telemetry{display:inline-flex;align-items:center;gap:9px;white-space:nowrap;padding-right:3px}.leak-detail>.telemetry{align-self:flex-end}.telemetry .battery{min-width:33px;height:15px;padding:0 3px;font-size:9px}.telemetry .battery:after{height:6px}
+    .extra-indicator{display:inline-flex;align-items:center;gap:2px;min-width:0;max-width:110px;color:var(--accent);font-size:10px;font-weight:700;line-height:1.1}.extra-indicator svg{flex:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.extra-value{min-width:0;overflow:hidden;text-overflow:ellipsis}.extra-value small{font-size:.85em;margin-left:1px}
     .network{display:inline-flex;color:#38dc9c}.network.offline{color:#ff536f}.network svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
     .packet-age{display:block;margin-top:5px;color:#91bac5;font-size:10px;font-variant-numeric:tabular-nums;text-align:right}
     @container(max-width:360px){.detail-head{flex-wrap:wrap;gap:5px}}
@@ -503,7 +532,7 @@
     @keyframes sensor-pulse{50%{opacity:.25}}
     ha-card .sound-button{display:flex;align-items:center;justify-content:center;width:28px;height:28px;margin:8px 0 0 auto;padding:0}
     ha-card .sound-button svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-    ha-card .telemetry{gap:4px;padding-right:0;max-width:100%;align-self:flex-start}
+    ha-card .telemetry{gap:4px;padding-right:0;max-width:100%;align-self:flex-start;flex-wrap:wrap;row-gap:2px}
     ha-card .telemetry .sound-button{display:flex;flex:none;align-self:center;width:22px;height:22px;margin:0;padding:0}
     ha-card .telemetry .sound-button svg{width:15px;height:15px}
     ha-card .detail-head{justify-content:space-between}
@@ -552,6 +581,8 @@
     ha-card.graph-card[data-layout="compact"] .telemetry .battery:after{height:5px}
     ha-card.graph-card[data-layout="compact"] .telemetry .sound-button{width:18px;height:18px}
     ha-card.graph-card[data-layout="compact"] .telemetry .sound-button svg{width:13px;height:13px}
+    ha-card.graph-card[data-layout="compact"] .extra-indicator{font-size:8px;max-width:75px}
+    ha-card.graph-card[data-layout="compact"] .extra-indicator svg{width:12px;height:12px}
     ha-card.graph-card[data-layout="scale"] .detail{flex-basis:148px}
     ha-card.graph-card[data-layout="scale"] .detail-head{flex-direction:column;align-items:stretch}
     ha-card.graph-card[data-layout="scale"] .bar{width:100%}
@@ -631,7 +662,7 @@
       if (this._config) {
         const { entity } = this._config;
         const ids = telemetryIds(this._config);
-        if (this._hasSeenHass && [entity, ids.source, ids.battery, ids.connection].every((id) => previousHass?.states?.[id] === hass?.states?.[id])) return;
+        if (this._hasSeenHass && [entity, ids.source, ids.battery, ids.connection, this._config.extra_entity].every((id) => previousHass?.states?.[id] === hass?.states?.[id])) return;
         if (this._config.mode === "leak") {
           const state = leakState(hass?.states?.[this._config.state_entity || this._config.entity]?.state, this._config.leak_invert);
           if (state !== this._lastLeakState) {
@@ -777,10 +808,11 @@
         this._packetAt = Date.parse(reading?.last_reported || reading?.last_updated || "");
       }
       const label = link || config.connection_entity ? online ? "Контроллер в сети" : "Нет связи с контроллером" : online ? "Связь доступна" : "Нет связи";
-      const hasSound = config.show_indicators && (config.mode === "leak" ? config.leak_sound_enabled : config.thresholds.some((threshold) => threshold.sound_enabled));
-      const indicators = config.show_indicators ? `<span class="network${online ? "" : " offline"}" role="img" aria-label="${label}" title="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9a14 14 0 0 1 18 0M6 13a9 9 0 0 1 12 0m-9 4a4.5 4.5 0 0 1 6 0m-3 4h.01"/>${online ? "" : '<path d="m3 3 18 18"/>'}</svg></span><span class="sensor-health ${health.level}" role="img" aria-label="${health.label}" title="${health.label}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="5" rx="2.5"/><path d="M9 11a4 4 0 0 0 6 0M6 14a8 8 0 0 0 12 0M3 17a12 12 0 0 0 18 0"/></svg></span>${batteryBadge(battery)}` : "";
+      const hasSound = config.show_sound_indicator && (config.mode === "leak" ? config.leak_sound_enabled : config.thresholds.some((threshold) => threshold.sound_enabled));
+      const indicators = `${config.show_network_indicator ? `<span class="network${online ? "" : " offline"}" role="img" aria-label="${label}" title="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9a14 14 0 0 1 18 0M6 13a9 9 0 0 1 12 0m-9 4a4.5 4.5 0 0 1 6 0m-3 4h.01"/>${online ? "" : '<path d="m3 3 18 18"/>'}</svg></span>` : ""}${config.show_sensor_indicator ? `<span class="sensor-health ${health.level}" role="img" aria-label="${health.label}" title="${health.label}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="5" rx="2.5"/><path d="M9 11a4 4 0 0 0 6 0M6 14a8 8 0 0 0 12 0M3 17a12 12 0 0 0 18 0"/></svg></span>` : ""}${config.show_battery_indicator ? batteryBadge(battery) : ""}`;
       const soundButton = hasSound ? renderSoundButton(this._soundArmed) : "";
-      return indicators || soundButton ? `<span class="telemetry">${indicators}${soundButton}</span>` : "";
+      const extra = config.show_extra_indicator ? extraBadge(config.extra_entity, states?.[config.extra_entity], config.extra_icon) : "";
+      return indicators || soundButton || extra ? `<span class="telemetry">${indicators}${soundButton}${extra}</span>` : "";
     }
 
     _updatePacketAge() {
@@ -982,7 +1014,10 @@
         <label class="field ring-field" ${!isLeak && c.indicator_type === "graph" ? "hidden" : ""}>Диаметр круга (48–${circleMax} px)<output data-circle-output>${circleShown}</output><input data-field="circle_size" type="range" min="48" max="${circleMax}" step="1" value="${circleShown}"></label>
         <label class="field">Датчик батареи (необязательно)<input data-field="battery_entity" type="text" list="cf-battery-entities" value="${escapeHtml(c.battery_entity || "")}" placeholder="Автоматически"><datalist id="cf-battery-entities"></datalist></label>
         ${field("Датчик связи (необязательно)", "connection_entity", c.connection_entity, "text", 'list="cf-state-entities" placeholder="Автоматически"')}<datalist id="cf-state-entities"></datalist>
-        <label class="check"><input type="checkbox" data-field="show_indicators" ${c.show_indicators !== false ? "checked" : ""}> Индикаторы</label>
+        <p class="heading">Индикаторы</p>
+        <div class="grid"><label class="check"><input type="checkbox" data-field="show_network_indicator" ${c.show_network_indicator ?? c.show_indicators ?? true ? "checked" : ""}> Связь</label><label class="check"><input type="checkbox" data-field="show_sensor_indicator" ${c.show_sensor_indicator ?? c.show_indicators ?? true ? "checked" : ""}> Передача данных датчика</label><label class="check"><input type="checkbox" data-field="show_battery_indicator" ${c.show_battery_indicator ?? c.show_indicators ?? true ? "checked" : ""}> Батарея</label><label class="check"><input type="checkbox" data-field="show_sound_indicator" ${c.show_sound_indicator ?? c.show_indicators ?? true ? "checked" : ""}> Динамик</label></div>
+        <label class="check"><input type="checkbox" data-field="show_extra_indicator" ${c.show_extra_indicator ? "checked" : ""}> Дополнительный показатель</label>
+        <div class="grid"><label class="field">Дополнительный датчик<input data-field="extra_entity" type="text" list="cf-battery-entities" value="${escapeHtml(c.extra_entity || "")}" placeholder="sensor.power"></label><label class="field">Иконка показателя<select data-field="extra_icon">${Object.entries(EXTRA_ICONS).map(([key, icon]) => `<option value="${key}" ${(c.extra_icon || "gauge") === key ? "selected" : ""}>${icon.label}</option>`).join("")}</select></label></div>
         <label class="check"><input type="checkbox" data-field="show_updates" ${c.show_updates !== false ? "checked" : ""}> Показывать время обновления</label>
         <label class="check"><input type="checkbox" data-field="show_linear_indicator" ${c.show_linear_indicator !== false ? "checked" : ""}> Линейный индикатор</label>
         <div class="numeric-settings" ${isLeak ? "hidden" : ""}>

@@ -564,14 +564,15 @@ test('compact leak card keeps the sound control next to the telemetry icons', ()
   assert.match(card.shadowRoot.innerHTML, /class="telemetry">.*class="network.*class="sensor-health.*class="battery.*class="sound-button"/);
 });
 
-test('indicator checkbox hides all toolbar icons, including sound, in both card modes', () => {
-  assert.equal(normalizeConfig({ entity: 'sensor.one' }).show_indicators, true);
+test('telemetry icons can be shown independently in both card modes, with legacy hidden setting preserved', () => {
+  const toggles = ['show_network_indicator', 'show_sensor_indicator', 'show_battery_indicator', 'show_sound_indicator'];
+  for (const key of toggles) assert.equal(normalizeConfig({ entity: 'sensor.one' })[key], true);
   const Editor = elements.get('card-future-editor');
   const editor = new Editor();
   editor.setConfig({ entity: 'sensor.one' });
-  assert.match(editor.shadowRoot.innerHTML, /data-field="show_indicators" checked> Индикаторы/);
-  editor._change({ target: { dataset: { field: 'show_indicators' }, type: 'checkbox', checked: false, closest: () => null } });
-  assert.equal(editor.lastEvent.detail.config.show_indicators, false);
+  for (const key of toggles) assert.match(editor.shadowRoot.innerHTML, new RegExp(`data-field="${key}" checked`));
+  editor._change({ target: { dataset: { field: 'show_network_indicator' }, type: 'checkbox', checked: false, closest: () => null } });
+  assert.equal(editor.lastEvent.detail.config.show_network_indicator, false);
 
   const Card = elements.get('card-future');
   for (const mode of ['numeric', 'leak']) {
@@ -587,7 +588,33 @@ test('indicator checkbox hides all toolbar icons, including sound, in both card 
     card.setConfig({ ...config, show_indicators: true });
     const withIndicators = card.shadowRoot.innerHTML.split('</style>')[1];
     assert.match(withIndicators, /class="telemetry">.*class="network.*class="sensor-health.*class="battery.*class="sound-button"/);
+    for (const [key, marker] of [['show_network_indicator', 'class="network'], ['show_sensor_indicator', 'class="sensor-health'], ['show_battery_indicator', 'class="battery'], ['show_sound_indicator', 'class="sound-button']]) {
+      card.setConfig({ ...config, [key]: true });
+      const single = card.shadowRoot.innerHTML.split('</style>')[1];
+      assert.match(single, new RegExp(marker));
+    }
   }
+});
+
+test('optional numeric indicator follows its own sensor and escapes its metadata', () => {
+  const editor = new (elements.get('card-future-editor'))();
+  editor.setConfig({ entity: 'sensor.one', show_extra_indicator: true, extra_entity: 'sensor.power', extra_icon: 'bolt' });
+  assert.match(editor.shadowRoot.innerHTML, /data-field="show_extra_indicator" checked/);
+  assert.match(editor.shadowRoot.innerHTML, /data-field="extra_entity"/);
+  assert.match(editor.shadowRoot.innerHTML, /<option value="bolt" selected>/);
+
+  const card = new (elements.get('card-future'))();
+  card.setConfig({ entity: 'sensor.one', show_extra_indicator: true, extra_entity: 'sensor.power', extra_icon: 'bolt', show_indicators: false });
+  const main = { state: '42', attributes: {} };
+  card.hass = { states: { 'sensor.one': main, 'sensor.power': { state: '1000', attributes: { unit_of_measurement: 'W', friendly_name: 'Нагрузка' } } } };
+  assert.match(card.shadowRoot.innerHTML, /class="extra-indicator"[^>]*Нагрузка: 1000 W/);
+  assert.match(card.shadowRoot.innerHTML, /class="extra-value">1000<small>W<\/small>/);
+  card.hass = { states: { 'sensor.one': main, 'sensor.power': { state: '725.46', attributes: { unit_of_measurement: '<W>', friendly_name: '<script>' } } } };
+  assert.match(card.shadowRoot.innerHTML, /class="extra-value">725\.5<small>&lt;W&gt;<\/small>/);
+  assert.doesNotMatch(card.shadowRoot.innerHTML.split('</style>')[1], /<script>/);
+  card.hass = { states: { 'sensor.one': main, 'sensor.power': { state: 'unavailable', attributes: {} } } };
+  assert.match(card.shadowRoot.innerHTML, /class="extra-value">—<\/span>/);
+  assert.equal(normalizeConfig({ entity: 'sensor.one', extra_icon: 'bad' }).extra_icon, 'gauge');
 });
 
 test('updates, linear scale and centered title color can be configured in both modes', () => {
