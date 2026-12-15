@@ -245,11 +245,12 @@ test('visual editor saves blink_value independently for each threshold', () => {
   assert.equal(editor.lastEvent.detail.config.thresholds[1].alert, true);
 });
 
-test('sound plays on threshold entry, not on every state update', async () => {
+test('enabled threshold sound starts automatically, stops outside the threshold, and can be muted', async () => {
   const starts = [];
   const audioParam = () => ({ setValueAtTime() {}, exponentialRampToValueAtTime() {} });
   window.AudioContext = class {
-    constructor() { this.state = 'running'; this.currentTime = 0; this.destination = {}; }
+    constructor() { this.state = 'running'; this.currentTime = 0; this.destination = {}; window._testAudioContext = this; }
+    async resume() { this.state = 'running'; }
     createOscillator() { return { frequency: audioParam(), connect() {}, start: () => starts.push('start'), stop() {} }; }
     createGain() { return { gain: audioParam(), connect() {} }; }
   };
@@ -257,20 +258,26 @@ test('sound plays on threshold entry, not on every state update', async () => {
   const card = new Card();
   card.setConfig({ entity: 'sensor.one', thresholds: [{ value: 30, sound_enabled: true, sound: 'soft_chime' }] });
   card.hass = { states: { 'sensor.one': { state: '50', attributes: {} } } };
-  assert.match(card.shadowRoot.innerHTML, /Включить звук/);
+  assert.match(card.shadowRoot.innerHTML, /Выключить звуковые оповещения/);
   assert.match(card.shadowRoot.innerHTML, /class="telemetry">.*class="network.*class="sensor-health.*class="battery.*class="sound-button"/);
-  await card._toggleSound();
   assert.equal(card._soundArmed, true);
   assert.match(card.shadowRoot.innerHTML, /aria-pressed="true" aria-label="Выключить звуковые оповещения"/);
   assert.match(card.shadowRoot.innerHTML, /M16 8a5 5 0 0 1 0 8/);
-  starts.length = 0;
   card.hass = { states: { 'sensor.one': { state: '25', attributes: {} } } };
+  await new Promise(setImmediate);
   assert.equal(starts.length, 2);
   card.hass = { states: { 'sensor.one': { state: '24', attributes: {} } } };
   assert.equal(starts.length, 2);
   card.hass = { states: { 'sensor.one': { state: '50', attributes: {} } } };
   card.hass = { states: { 'sensor.one': { state: '29', attributes: {} } } };
   assert.equal(starts.length, 4);
+  await card._toggleSound();
+  assert.equal(card._soundArmed, false);
+  card.hass = { states: { 'sensor.one': { state: '50', attributes: {} } } };
+  card.hass = { states: { 'sensor.one': { state: '20', attributes: {} } } };
+  assert.equal(starts.length, 4);
+  await card._toggleSound();
+  assert.equal(starts.length, 6);
 });
 
 test('numeric alarm repeats the selected count and cancels immediately when the threshold clears', async () => {
@@ -289,7 +296,6 @@ test('numeric alarm repeats the selected count and cancels immediately when the 
   try {
     card.setConfig({ entity: 'sensor.one', thresholds: [{ value: 30, sound_enabled: true, sound_repeats: 3 }] });
     card.hass = { states: { 'sensor.one': { state: '50', attributes: {} } } };
-    await card._toggleSound();
     card.hass = { states: { 'sensor.one': { state: '25', attributes: {} } } };
     assert.equal(card._activeOscillators.size, 2);
     assert.equal(pending.size, 1);
@@ -311,6 +317,98 @@ test('numeric alarm repeats the selected count and cancels immediately when the 
   }
 });
 
+test('ten repeats run without pressing the speaker, including an active state on first load', () => {
+  const pending = new Map();
+  const originalSetTimeout = global.setTimeout;
+  const originalClearTimeout = global.clearTimeout;
+  let nextId = 0;
+  global.setTimeout = (callback) => { const id = ++nextId; pending.set(id, callback); return id; };
+  global.clearTimeout = (id) => pending.delete(id);
+  const card = new (elements.get('card-future'))();
+  try {
+    card.setConfig({ entity: 'sensor.one', thresholds: [{ value: 30, sound_enabled: true, sound_repeats: 10 }] });
+    card.hass = { states: { 'sensor.one': { state: '25', attributes: {} } } };
+    assert.equal(card._activeOscillators.size, 2);
+    for (let count = 1; count < 10; count++) {
+      assert.equal(pending.size, 1);
+      const [id, callback] = pending.entries().next().value;
+      pending.delete(id);
+      callback();
+    }
+    assert.equal(card._activeOscillators.size, 20);
+    assert.equal(pending.size, 0);
+    card.hass = { states: { 'sensor.one': { state: '50', attributes: {} } } };
+    assert.equal(card._activeOscillators.size, 0);
+  } finally {
+    card._stopAlarmSound();
+    global.setTimeout = originalSetTimeout;
+    global.clearTimeout = originalClearTimeout;
+  }
+});
+
+test('a blocked browser alarm starts after audio unlock only while its threshold remains active', async () => {
+  const context = window._testAudioContext;
+  const originalResume = context.resume;
+  const resolvers = [];
+  context.resume = () => new Promise((resolve) => resolvers.push(resolve));
+  context.state = 'suspended';
+  const card = new (elements.get('card-future'))();
+  try {
+    card.setConfig({ entity: 'sensor.one', thresholds: [{ value: 30, sound_enabled: true }] });
+    card.hass = { states: { 'sensor.one': { state: '25', attributes: {} } } };
+    assert.ok(card._pendingAlarm);
+    context.state = 'running';
+    resolvers.shift()();
+    await new Promise(setImmediate);
+    assert.equal(card._activeOscillators.size, 2);
+    card.hass = { states: { 'sensor.one': { state: '50', attributes: {} } } };
+    context.state = 'suspended';
+    card.hass = { states: { 'sensor.one': { state: '20', attributes: {} } } };
+    assert.ok(card._pendingAlarm);
+    card.hass = { states: { 'sensor.one': { state: '50', attributes: {} } } };
+    context.state = 'running';
+    resolvers.shift()();
+    await new Promise(setImmediate);
+    assert.equal(card._activeOscillators.size, 0);
+  } finally {
+    card._stopAlarmSound();
+    context.resume = originalResume;
+    context.state = 'running';
+  }
+});
+
+test('a normal click on the Home Assistant page unlocks a pending alarm', async () => {
+  const listeners = {};
+  const previousDocument = global.document;
+  global.document = { addEventListener: (type, listener) => { listeners[type] = listener; } };
+  const context = window._testAudioContext;
+  const originalResume = context.resume;
+  let attempts = 0;
+  context.state = 'suspended';
+  context.resume = () => {
+    attempts += 1;
+    if (attempts === 1) return new Promise(() => {});
+    context.state = 'running';
+    return Promise.resolve();
+  };
+  const card = new (elements.get('card-future'))();
+  try {
+    card.setConfig({ entity: 'sensor.one', thresholds: [{ value: 30, sound_enabled: true }] });
+    card.connectedCallback();
+    card.hass = { states: { 'sensor.one': { state: '20', attributes: {} } } };
+    assert.ok(card._pendingAlarm);
+    assert.equal(card._activeOscillators.size, 0);
+    listeners.pointerdown();
+    await new Promise(setImmediate);
+    assert.equal(card._activeOscillators.size, 2);
+  } finally {
+    card.disconnectedCallback();
+    context.resume = originalResume;
+    context.state = 'running';
+    global.document = previousDocument;
+  }
+});
+
 test('continuous leak alarm stops on dry state and when sound is muted', async () => {
   const pending = new Map();
   const originalSetTimeout = global.setTimeout;
@@ -327,7 +425,6 @@ test('continuous leak alarm stops on dry state and when sound is muted', async (
   try {
     card.setConfig({ entity: 'binary_sensor.leak', mode: 'leak', leak_sound_enabled: true, leak_sound_repeats: 'continuous' });
     card.hass = { states: { 'binary_sensor.leak': { state: 'off', attributes: {} } } };
-    await card._toggleSound();
     card.hass = { states: { 'binary_sensor.leak': { state: 'on', attributes: {} } } };
     tick();
     tick();

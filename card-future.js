@@ -21,6 +21,21 @@
     pulse_beacon: { label: "Космический маяк", notes: [[460, 0, 0.22, 0.09, "triangle", 580], [580, 0.31, 0.22, 0.08, "triangle", 730], [730, 0.62, 0.45, 0.06, "sine", 920]] },
   };
   let audioContext;
+  const soundCards = new Set();
+  let audioGestureHookInstalled = false;
+
+  function installAudioGestureHook() {
+    if (audioGestureHookInstalled || typeof document === "undefined" || !document.addEventListener) return;
+    audioGestureHookInstalled = true;
+    const resume = () => {
+      if (![...soundCards].some((card) => card._soundArmed && card._hasSoundConfigured())) return;
+      void unlockAudio().then((ready) => {
+        if (ready) for (const card of soundCards) card._resumePendingAlarm();
+      });
+    };
+    document.addEventListener("pointerdown", resume, true);
+    document.addEventListener("keydown", resume, true);
+  }
 
   async function unlockAudio() {
     const Context = window.AudioContext || window.webkitAudioContext;
@@ -553,9 +568,10 @@
       this._hasSeenHass = false;
       this._lastThresholdIndex = -1;
       this._lastLeakState = "unavailable";
-      this._soundArmed = false;
+      this._soundArmed = true;
       this._alarmTimer = null;
       this._alarmToken = 0;
+      this._pendingAlarm = null;
       this._activeOscillators = new Set();
       this._sensorAt = NaN;
       this._sensorSource = null;
@@ -577,13 +593,15 @@
     getGridOptions() { return { columns: 12, rows: "auto", min_columns: MIN_GRID_SIZE, min_rows: MIN_GRID_ROWS }; }
 
     connectedCallback() {
+      soundCards.add(this);
+      installAudioGestureHook();
       this._updatePacketAge();
       this._ageTimer = setInterval(() => this._updatePacketAge(), 500);
       this._graphTimer = setInterval(() => this._loadGraphHistory(), 120000);
       this._loadGraphHistory();
     }
 
-    disconnectedCallback() { clearInterval(this._ageTimer); clearInterval(this._graphTimer); this._stopAlarmSound(); }
+    disconnectedCallback() { soundCards.delete(this); clearInterval(this._ageTimer); clearInterval(this._graphTimer); this._stopAlarmSound(); }
 
     setConfig(config) {
       this._stopAlarmSound();
@@ -604,6 +622,7 @@
       }
       this._render();
       this._loadGraphHistory();
+      if (this._hass) this.hass = this._hass;
     }
 
     set hass(hass) {
@@ -617,7 +636,7 @@
           const state = leakState(hass?.states?.[this._config.state_entity || this._config.entity]?.state, this._config.leak_invert);
           if (state !== this._lastLeakState) {
             this._stopAlarmSound();
-            if (this._hasSeenHass && state === "wet" && this._config.leak_sound_enabled) {
+            if (state === "wet" && this._config.leak_sound_enabled) {
               this._startAlarmSound(this._config.leak_sound, this._config.leak_sound_repeats);
             }
           }
@@ -627,7 +646,7 @@
           const index = reading.threshold ? this._config.thresholds.indexOf(reading.threshold) : -1;
           if (index !== this._lastThresholdIndex) {
             this._stopAlarmSound();
-            if (this._hasSeenHass && reading.threshold?.sound_enabled) {
+            if (reading.threshold?.sound_enabled) {
               this._startAlarmSound(reading.threshold.sound, reading.threshold.sound_repeats);
             }
           }
@@ -667,10 +686,30 @@
       clearTimeout(this._alarmTimer);
       this._alarmTimer = null;
       this._alarmToken += 1;
+      this._pendingAlarm = null;
       for (const oscillator of this._activeOscillators) {
         try { oscillator.stop(audioContext?.currentTime || 0); } catch (_) { /* Already stopped. */ }
       }
       this._activeOscillators.clear();
+    }
+
+    _hasSoundConfigured() {
+      return Boolean(this._config && (this._config.mode === "leak" ? this._config.leak_sound_enabled : this._config.thresholds.some((threshold) => threshold.sound_enabled)));
+    }
+
+    _currentAlarm() {
+      if (!this._config || !this._hass) return null;
+      if (this._config.mode === "leak") {
+        const state = leakState(this._hass.states?.[this._config.state_entity || this._config.entity]?.state, this._config.leak_invert);
+        return state === "wet" && this._config.leak_sound_enabled ? { name: this._config.leak_sound, repeats: this._config.leak_sound_repeats } : null;
+      }
+      const threshold = evaluate(this._config, this._hass.states?.[this._config.entity]?.state).threshold;
+      return threshold?.sound_enabled ? { name: threshold.sound, repeats: threshold.sound_repeats } : null;
+    }
+
+    _resumePendingAlarm() {
+      const pending = this._pendingAlarm;
+      if (pending && pending.token === this._alarmToken && this._soundArmed && audioContext?.state === "running") pending.start();
     }
 
     _startAlarmSound(name, repeats) {
@@ -680,7 +719,12 @@
       let remaining = repeats === "continuous" ? Infinity : repeats;
       const playNext = () => {
         if (!this._soundArmed || token !== this._alarmToken || remaining <= 0) return;
-        if (!playSound(name, this._activeOscillators)) return;
+        if (!playSound(name, this._activeOscillators)) {
+          this._pendingAlarm = { token, start: playNext };
+          void unlockAudio().then((ready) => { if (ready) this._resumePendingAlarm(); });
+          return;
+        }
+        this._pendingAlarm = null;
         remaining -= 1;
         if (remaining > 0) this._alarmTimer = setTimeout(playNext, soundDuration(name) + 300);
       };
@@ -762,18 +806,10 @@
         this._soundArmed = false;
         this._stopAlarmSound();
       } else {
-        this._soundArmed = await unlockAudio();
-        if (this._soundArmed) {
-          if (this._config.mode === "leak") {
-            const wet = leakState(this._hass?.states?.[this._config.state_entity || this._config.entity]?.state, this._config.leak_invert) === "wet";
-            if (wet && this._config.leak_sound_enabled) this._startAlarmSound(this._config.leak_sound, this._config.leak_sound_repeats);
-            else playSound(this._config.leak_sound, this._activeOscillators);
-          } else {
-            const active = evaluate(this._config, this._hass?.states?.[this._config.entity]?.state).threshold;
-            if (active?.sound_enabled) this._startAlarmSound(active.sound, active.sound_repeats);
-            else playSound(this._config.thresholds.find((item) => item.sound_enabled)?.sound, this._activeOscillators);
-          }
-        }
+        this._soundArmed = true;
+        const alarm = this._currentAlarm();
+        if (alarm) this._startAlarmSound(alarm.name, alarm.repeats);
+        else void unlockAudio();
       }
       this._render();
     }
