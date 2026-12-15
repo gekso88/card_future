@@ -18,6 +18,56 @@ const config = normalizeConfig({ entity: 'sensor.soil_moisture', min: 0, max: 10
   { value: 10, color: '#ff536f', message: 'Требуется полив', alert: true },
 ] });
 
+test('graph mode loads sensor history and colors threshold crossings', async () => {
+  const Card = elements.get('card-future');
+  const card = new Card();
+  const now = Date.now();
+  const timestamp = (minutes) => new Date(now - minutes * 60000).toISOString();
+  let requestPath = '';
+  const hass = {
+    states: { 'sensor.humidity': { state: '42', last_changed: timestamp(0), attributes: { unit_of_measurement: '%' } } },
+    callApi: async (method, path) => {
+      assert.equal(method, 'GET'); requestPath = path;
+      return [[
+        { state: '60', last_changed: timestamp(50) },
+        { state: '25', last_changed: timestamp(35) },
+        { state: 'unknown', last_changed: timestamp(20) },
+        { state: '10', last_changed: timestamp(10) },
+      ]];
+    },
+  };
+  card.setConfig({ entity: 'sensor.humidity', indicator_type: 'graph', graph_hours: 3, graph_background: 'diamonds', graph_width: 260, graph_height: 120, thresholds: [
+    { value: 30, color: '#ffad43' }, { value: 10, color: '#ff536f' },
+  ] });
+  card.hass = hass;
+  await new Promise(setImmediate);
+  const html = card.shadowRoot.innerHTML;
+  assert.match(requestPath, /history\/period\/.*filter_entity_id=sensor.humidity/);
+  assert.match(html, /class="history-graph diamonds/);
+  assert.match(html, /--graph-width:260px;--graph-height:120px/);
+  assert.match(html, /stroke="#ffad43"/);
+  assert.match(html, /stroke="#ff536f"/);
+  assert.match(html, /class="graph-reading">42<small>%<\/small>/);
+  assert.doesNotMatch(html, /class="gauge orbit/);
+  assert.equal(card._graphPoints.length, 3);
+});
+
+test('graph options appear in editor and normal circle remains the default', () => {
+  const Card = elements.get('card-future');
+  const Editor = elements.get('card-future-editor');
+  const card = new Card();
+  card.setConfig({ entity: 'sensor.one' });
+  assert.match(card.shadowRoot.innerHTML, /class="gauge orbit/);
+  assert.equal(normalizeConfig({ entity: 'sensor.one', graph_width: 1000, graph_height: 1 }).graph_width, 480);
+  assert.equal(normalizeConfig({ entity: 'sensor.one', graph_width: 1000, graph_height: 1 }).graph_height, 50);
+  const editor = new Editor();
+  editor.setConfig({ entity: 'sensor.one', indicator_type: 'graph' });
+  assert.match(editor.shadowRoot.innerHTML, /data-field="graph_background"/);
+  assert.match(editor.shadowRoot.innerHTML, /data-field="graph_hours"/);
+  editor._change({ target: { dataset: { field: 'graph_width' }, type: 'number', value: '250', closest: () => null } });
+  assert.equal(editor.lastEvent.detail.config.graph_width, 250);
+});
+
 test('registers a Lovelace custom card and visual editor', () => {
   assert.ok(elements.has('card-future'));
   assert.ok(elements.has('card-future-editor'));
