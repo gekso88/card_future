@@ -191,11 +191,6 @@
       style: ["orbit", "ticks", "dots", "arc", "radar", "halo", "ring", "turbine", "concentric", "spokes"].includes(config.style) ? config.style : config.mode === "leak" ? "dots" : "orbit",
       ring_thickness: clamp(Math.round(numberOr(config.ring_thickness, 2)), 0, 10),
       circle_size: clamp(Math.round(numberOr(config.circle_size, 188)), 48, 240),
-      indicator_type: config.indicator_type === "graph" ? "graph" : "circle",
-      graph_width: clamp(Math.round(numberOr(config.graph_width, 220)), 80, 480),
-      graph_height: clamp(Math.round(numberOr(config.graph_height, 150)), 50, 280),
-      graph_hours: [1, 3, 6, 12, 24, 48].includes(Number(config.graph_hours)) ? Number(config.graph_hours) : 24,
-      graph_background: ["none", "grid", "diamonds", "dots"].includes(config.graph_background) ? config.graph_background : "grid",
       base_color: color(config.base_color),
       title_color: color(config.title_color, ""),
       show_title: config.show_title !== false,
@@ -238,51 +233,6 @@
     };
   }
 
-  function parseGraphHistory(response) {
-    const states = Array.isArray(response?.[0]) ? response[0] : [];
-    return states.map((item) => ({ t: Date.parse(item.last_changed || item.last_updated), v: Number(item.state) }))
-      .filter((point) => Number.isFinite(point.t) && Number.isFinite(point.v))
-      .sort((a, b) => a.t - b.t);
-  }
-
-  function renderGraph(config, points, reading, displayValue, unit) {
-    const width = 320, height = 150, pad = 7;
-    const end = Date.now(), start = end - config.graph_hours * 3600000;
-    const values = points.filter((point) => point.t >= start && point.t <= end && Number.isFinite(point.v));
-    const sampled = values.length > 240 ? values.filter((_, index) => index % Math.ceil(values.length / 240) === 0 || index === values.length - 1) : values;
-    const x = (time) => pad + (Math.max(start, Math.min(end, time)) - start) / (end - start) * (width - pad * 2);
-    const y = (value) => height - pad - (clamp(value, config.min, config.max) - config.min) / (config.max - config.min) * (height - pad * 2);
-    const xy = sampled.map((point) => ({ x: x(point.t), y: y(point.v), v: point.v }));
-    const path = xy.map((point, index) => `${index ? "L" : "M"}${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join(" ");
-    const area = xy.length > 1 ? `${path} L${xy.at(-1).x.toFixed(1)} ${height - pad} L${xy[0].x.toFixed(1)} ${height - pad} Z` : "";
-    const thresholds = config.thresholds.filter((item) => item.value >= config.min && item.value <= config.max);
-    const guides = thresholds.map((item) => `<line x1="${pad}" x2="${width - pad}" y1="${y(item.value).toFixed(1)}" y2="${y(item.value).toFixed(1)}" stroke="${item.color}" stroke-opacity=".38" stroke-dasharray="3 5"/>`).join("");
-    let segments = "", fills = "";
-    for (let index = 1; index < xy.length; index++) {
-      const first = xy[index - 1], last = xy[index];
-      const cuts = [0, 1];
-      if (last.v !== first.v) for (const threshold of config.thresholds) {
-        const fraction = (threshold.value - first.v) / (last.v - first.v);
-        if (fraction > 0 && fraction < 1) cuts.push(fraction);
-      }
-      cuts.sort((a, b) => a - b);
-      for (let part = 1; part < cuts.length; part++) {
-        const a = cuts[part - 1], b = cuts[part];
-        const at = (fraction) => ({ x: first.x + (last.x - first.x) * fraction, y: first.y + (last.y - first.y) * fraction });
-        const from = at(a), to = at(b);
-        const lineColor = evaluate(config, first.v + (last.v - first.v) * ((a + b) / 2)).color;
-        segments += `<path d="M${from.x.toFixed(1)} ${from.y.toFixed(1)} L${to.x.toFixed(1)} ${to.y.toFixed(1)}" stroke="${lineColor}"/>`;
-        fills += `<path d="M${from.x.toFixed(1)} ${from.y.toFixed(1)} L${to.x.toFixed(1)} ${to.y.toFixed(1)} L${to.x.toFixed(1)} ${height - pad} L${from.x.toFixed(1)} ${height - pad} Z" fill="${lineColor}" fill-opacity=".11"/>`;
-      }
-    }
-    const last = xy.at(-1);
-    const lastColor = last ? evaluate(config, last.v).color : config.base_color;
-    return `<div class="history-graph ${config.graph_background}${reading.threshold?.blink_value ? " blink-graph-value" : ""}" style="--graph-width:${config.graph_width}px;--graph-height:${config.graph_height}px;--graph-color:${lastColor}">
-      <svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="graph-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${reading.color}" stop-opacity=".35"/><stop offset="1" stop-color="${config.base_color}" stop-opacity=".025"/></linearGradient></defs>${guides}${area ? `<path d="${area}" fill="url(#graph-area)"/>` : ""}${fills}<g class="graph-line" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">${segments}</g>${last ? `<circle cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="3.5" fill="${lastColor}"/>` : ""}</svg>
-      <span class="graph-reading">${escapeHtml(displayValue)}<small>${escapeHtml(unit)}</small></span>${!xy.length ? '<span class="graph-empty">Нет истории</span>' : ""}
-    </div>`;
-  }
-
   const CARD_CSS = `
     :host{display:block;box-sizing:border-box;container-type:inline-size;height:100%;min-width:0}
     *{box-sizing:border-box}
@@ -318,18 +268,6 @@
     .track{inset:10px;background:conic-gradient(from -90deg,var(--accent) var(--progress),#173d4a var(--progress));transform:none;-webkit-mask:radial-gradient(transparent var(--ring-inner),black var(--ring-inner-solid),black 73%,transparent 74%);mask:radial-gradient(transparent var(--ring-inner),black var(--ring-inner-solid),black 73%,transparent 74%);filter:drop-shadow(0 0 4px var(--accent))}.ring-zero .track{display:none}
     .gauge-core{position:absolute;inset:23px;border-radius:50%;background:radial-gradient(circle,#062633 0,#00141d 65%,#041b26 100%)}
     .reading{max-width:none}.number{font-size:48px;font-weight:500;letter-spacing:-2px}.number small{font-size:19px;letter-spacing:0}.caption{font-size:9px;letter-spacing:2px;margin-top:12px}
-    .history-graph{position:relative;flex:none;overflow:hidden;width:min(var(--graph-width),48%);height:var(--graph-height);min-width:0;max-height:100%;border:1px solid color-mix(in srgb,var(--accent) 35%,#082b39);border-radius:8px;background-color:#041b28;box-shadow:inset 0 0 18px #00131c,0 0 12px color-mix(in srgb,var(--accent) 10%,transparent)}
-    .history-graph.grid{background-image:linear-gradient(#27c8e113 1px,transparent 1px),linear-gradient(90deg,#27c8e113 1px,transparent 1px);background-size:14px 14px}
-    .history-graph.diamonds{background-image:repeating-linear-gradient(45deg,transparent 0 13px,#27c8e10f 13px 14px,transparent 14px 27px),repeating-linear-gradient(-45deg,transparent 0 13px,#27c8e10f 13px 14px,transparent 14px 27px)}
-    .history-graph.dots{background-image:radial-gradient(#27c8e126 1px,transparent 1.5px);background-size:12px 12px}
-    .history-graph svg{display:block;width:100%;height:100%;filter:drop-shadow(0 0 4px color-mix(in srgb,var(--accent) 50%,transparent))}
-    .graph-reading{position:absolute;top:8px;left:10px;color:#e8f7fc;font-size:17px;font-weight:700;line-height:1;text-shadow:0 1px 5px #00131c}.graph-reading small{font-size:.6em;margin-left:1px}.graph-empty{position:absolute;left:10px;bottom:8px;color:#7bafbf;font-size:10px}.blink-graph-value .graph-reading{animation:value-pulse 1.1s steps(2,end) infinite}
-    [data-layout="compact"] .history-graph,[data-layout="vertical"] .history-graph{align-self:center;width:min(var(--graph-width),calc(100cqw - 20px));height:min(var(--graph-height),45%)}
-    [data-layout="compact"] .history-graph{height:min(var(--graph-height),55%)}
-    :is([data-layout="summary"],[data-layout="scale"]) .history-graph{width:min(var(--graph-width),48%);height:min(var(--graph-height),90%)}
-    [data-grid-rows="2"] .history-graph{height:min(var(--graph-height),70px)}
-    [data-small-title][data-grid-rows="2"] .history-graph{height:min(var(--graph-height),55px)}
-    [data-layout="compact"] .graph-reading{font-size:12px}
     .detail{align-self:stretch;justify-content:center;gap:0;padding:8px 0 0}.detail-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.detail strong{font-size:34px;line-height:1.1;letter-spacing:-1px}.detail strong small{font-size:16px;letter-spacing:0}.signal{display:flex;align-items:center;gap:10px;white-space:nowrap;font-size:11px;letter-spacing:2px;color:#65a8b9}.signal-label{padding:5px 7px;background:#032330}.live{font-size:12px;letter-spacing:1px}.live i{width:8px;height:8px;margin:0 2px 0 0}
     .bar{margin-top:15px;height:8px;border-color:#095774;background:#01374a}.bar i{box-shadow:0 0 11px var(--accent)}.range{font-size:11px;margin-top:7px;color:#5790a1}.status-block{margin-top:22px;padding:10px 14px 12px;background:linear-gradient(90deg,#00121eaa,transparent);min-height:62px}.status{font-size:11px;letter-spacing:1.5px;color:#91bac5}.status i{width:7px;height:7px}.message{font-size:12px;margin-top:14px}.alert-message{border:0;background:none;padding:0;color:var(--accent)}.unavailable{margin-top:7px}.bottom{margin:10px 0 0;padding:0;height:1px;border-top:1px solid #0c5268}.arrow{display:none}
     .blink-value .number{animation:value-pulse 1.1s steps(2,end) infinite}@keyframes value-pulse{50%{opacity:.14;text-shadow:0 0 14px var(--accent)}}
@@ -516,10 +454,6 @@
       this._sensorSource = null;
       this._sensorPacketCount = undefined;
       this._sensorAvailable = false;
-      this._graphPoints = [];
-      this._graphKey = "";
-      this._graphFetchedAt = 0;
-      this._graphRequest = null;
     }
 
     static getStubConfig(hass, entities = [], entitiesFallback = []) {
@@ -534,11 +468,9 @@
     connectedCallback() {
       this._updatePacketAge();
       this._ageTimer = setInterval(() => this._updatePacketAge(), 500);
-      this._graphTimer = setInterval(() => this._loadGraphHistory(), 120000);
-      this._loadGraphHistory();
     }
 
-    disconnectedCallback() { clearInterval(this._ageTimer); clearInterval(this._graphTimer); this._stopAlarmSound(); }
+    disconnectedCallback() { clearInterval(this._ageTimer); this._stopAlarmSound(); }
 
     setConfig(config) {
       this._stopAlarmSound();
@@ -550,15 +482,7 @@
       this._sensorSource = null;
       this._sensorPacketCount = undefined;
       this._sensorAvailable = false;
-      const graphKey = `${this._config.entity}:${this._config.graph_hours}`;
-      if (graphKey !== this._graphKey) {
-        this._graphKey = graphKey;
-        this._graphPoints = [];
-        this._graphFetchedAt = 0;
-        this._graphRequest = null;
-      }
       this._render();
-      this._loadGraphHistory();
     }
 
     set hass(hass) {
@@ -591,31 +515,6 @@
         this._hasSeenHass = true;
       }
       this._render();
-      this._loadGraphHistory();
-    }
-
-    async _loadGraphHistory() {
-      const config = this._config;
-      if (config?.mode !== "numeric" || config.indicator_type !== "graph" || !this._hass?.callApi || this._graphRequest || Date.now() - this._graphFetchedAt < 120000) return;
-      const key = `${config.entity}:${config.graph_hours}`;
-      const end = new Date(), start = new Date(end.getTime() - config.graph_hours * 3600000);
-      const path = `history/period/${encodeURIComponent(start.toISOString())}?filter_entity_id=${encodeURIComponent(config.entity)}&end_time=${encodeURIComponent(end.toISOString())}&minimal_response&no_attributes`;
-      this._graphFetchedAt = Date.now();
-      let request;
-      try { request = Promise.resolve(this._hass.callApi("GET", path)); }
-      catch (_) { return; }
-      this._graphRequest = request;
-      try {
-        const history = await request;
-        if (this._graphKey === key && this._graphRequest === request) {
-          this._graphPoints = parseGraphHistory(history);
-          this._render();
-        }
-      } catch (_) {
-        // A disabled recorder or a temporary API error leaves the current value visible.
-      } finally {
-        if (this._graphRequest === request) this._graphRequest = null;
-      }
     }
 
     _stopAlarmSound() {
@@ -747,10 +646,6 @@
       const message = reading.available ? String(active?.message || (alert ? "Опасный порог достигнут" : "")) : "";
       const status = !reading.available ? "НЕТ ДАННЫХ" : alert ? "ТРЕБУЕТ ВНИМАНИЯ" : active ? "ПОРОГ ДОСТИГНУТ" : "";
       const displayValue = reading.available ? Number.isInteger(reading.value) ? String(reading.value) : String(Math.round(reading.value * 10) / 10) : "—";
-      const graphPoints = [...this._graphPoints];
-      const currentTime = Date.parse(entity?.last_changed || entity?.last_updated || "");
-      if (reading.available && Number.isFinite(currentTime) && (!graphPoints.length || currentTime > graphPoints.at(-1).t)) graphPoints.push({ t: currentTime, v: reading.value });
-      const indicator = config.indicator_type === "graph" ? renderGraph(config, graphPoints, reading, displayValue, unit) : `<div class="gauge ${config.style} ${blinkValue ? "blink-value" : ""}"><div class="track"></div><div class="gauge-core"></div><div class="reading"><span class="number">${escapeHtml(displayValue)}<small>${escapeHtml(unit)}</small></span></div></div>`;
       const canOpen = Boolean(this._hass && entity);
       const bottomTitle = config.show_title && config.title_position === "bottom";
       const title = config.show_title ? `<div class="title${bottomTitle ? " title-bottom" : ""}">${escapeHtml(name)}</div>` : "";
@@ -760,7 +655,7 @@
       const packetAge = config.show_updates ? '<small class="packet-age"></small>' : "";
       this.shadowRoot.innerHTML = `<style>${CARD_CSS}</style><ha-card ${layoutAttributes(config)}${smallTitleAttribute(config)}${config.title_size !== null ? " data-custom-title-size" : ""} class="${alert ? "alert " : ""}${canOpen ? "clickable " : ""}${config.ring_thickness === 0 ? "ring-zero " : ""}${bottomTitle ? "title-at-bottom" : ""}" style="${circleStyle(config)}--accent:${reading.color};--title-color:${config.title_color || "#e8f7fc"};${config.title_size !== null ? `--title-size:${config.title_size}px;` : ""}--progress:${reading.percent}%;--arc-progress:${reading.percent * 2.7}deg;--ring-inner:${72 - config.ring_thickness * 2}%;--ring-inner-solid:${73 - config.ring_thickness * 2}%" ${canOpen ? 'tabindex="0" role="button"' : ""} aria-label="${escapeHtml(name)}: ${escapeHtml(displayValue)} ${escapeHtml(unit)}. ${status || "Данные получены"}">
         ${bottomTitle ? "" : title}
-        <div class="main">${indicator}<div class="detail"><div class="detail-head">${this._telemetry(reading.available)}<strong>${escapeHtml(displayValue)}<small>${escapeHtml(unit)}</small></strong></div>${config.label && config.label !== "SENSOR / LIVE" ? `<span class="signal-label">${escapeHtml(config.label)}</span>` : ""}${linearIndicator}${statusBlock}</div></div><div class="bottom"></div>${packetAge}${bottomTitle ? title : ""}
+        <div class="main"><div class="gauge ${config.style} ${blinkValue ? "blink-value" : ""}"><div class="track"></div><div class="gauge-core"></div><div class="reading"><span class="number">${escapeHtml(displayValue)}<small>${escapeHtml(unit)}</small></span></div></div><div class="detail"><div class="detail-head">${this._telemetry(reading.available)}<strong>${escapeHtml(displayValue)}<small>${escapeHtml(unit)}</small></strong></div>${config.label && config.label !== "SENSOR / LIVE" ? `<span class="signal-label">${escapeHtml(config.label)}</span>` : ""}${linearIndicator}${statusBlock}</div></div><div class="bottom"></div>${packetAge}${bottomTitle ? title : ""}
       </ha-card>`;
       this._updatePacketAge();
       const soundButton = this.shadowRoot.querySelector(".sound-button");
@@ -819,7 +714,7 @@
   const EDITOR_CSS = `
     :host{display:block;color:var(--primary-text-color,#eaf5fb);font-family:var(--primary-font-family,Arial,sans-serif)}*{box-sizing:border-box}.editor{display:grid;gap:14px;padding:8px 0 20px}.heading{font-size:14px;font-weight:700;margin:10px 0 0}.help{margin:0;color:var(--secondary-text-color,#8da5af);font-size:12px;line-height:1.5}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.name-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end}.field{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:12px;font-weight:600}.field input,.field select{width:100%;height:38px;min-width:0;padding:0 10px;border:1px solid var(--divider-color,#425865);border-radius:7px;background:var(--card-background-color,#10222b);color:var(--primary-text-color,#eaf5fb);font:inherit;font-weight:400}.field input[type=color]{padding:3px;width:60px}.field input:focus,.field select:focus{outline:2px solid #26d8f5}.threshold{border:1px solid var(--divider-color,#425865);border-radius:8px;padding:12px;display:grid;gap:12px}.threshold-head{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:12px}.threshold-head button,.add{border:1px solid #268fa5;color:#18b8d4;background:transparent;border-radius:6px;padding:7px 10px;font:inherit;font-size:12px;cursor:pointer}.threshold-head button:hover,.add:hover{background:#168eab22}.check{display:flex;align-items:center;gap:8px;font-size:12px}.check input{accent-color:#20bfdc}.add{width:100%;padding:10px}.note{font-size:11px;color:var(--secondary-text-color,#8da5af)}@media(max-width:400px){.grid{grid-template-columns:1fr}}
     .sound-choice{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}.sound-choice .field{margin:0}.sound-choice button{height:38px;padding:0 10px;border:1px solid #268fa5;border-radius:6px;background:transparent;color:#18b8d4;font:600 11px var(--primary-font-family,Arial,sans-serif);cursor:pointer}.sound-choice button:hover{background:#168eab22}.sound-choice button:focus-visible{outline:2px solid #26d8f5}@media(max-width:400px){.sound-choice{grid-template-columns:1fr}.sound-choice button{width:100%}}
-    .ring-field{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px}.ring-field[hidden]{display:none}.ring-field output{font-weight:700;color:#26d8f5}.ring-field input[type=range]{grid-column:1/-1;width:100%;height:7px;padding:0;accent-color:#26d8f5;cursor:pointer}
+    .ring-field{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px}.ring-field output{font-weight:700;color:#26d8f5}.ring-field input[type=range]{grid-column:1/-1;width:100%;height:7px;padding:0;accent-color:#26d8f5;cursor:pointer}
     .numeric-settings,.leak-settings{display:grid;gap:14px}.numeric-settings[hidden]{display:none}.state-info{padding:8px 10px;border:1px solid var(--divider-color,#425865);border-radius:7px;color:var(--secondary-text-color,#8da5af);font-size:12px;overflow-wrap:anywhere}.state-debug{font-size:12px;color:var(--secondary-text-color,#8da5af)}.state-debug summary{cursor:pointer}.state-debug pre{white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.4 monospace}
   `;
 
@@ -870,20 +765,18 @@
         <div class="name-row">${field("Название (необязательно)", "name", c.name)}${field("Цвет названия", "title_color", color(c.title_color, isLeak ? color(c.base_color) : "#e8f7fc"), "color")}</div>
         <label class="check"><input type="checkbox" data-field="show_title" ${c.show_title !== false ? "checked" : ""}> Показывать название</label>
         <div class="grid">${field("Размер шрифта названия (10–48 px)", "title_size", c.title_size ?? 24, "number", 'min="10" max="48" step="1"')}<label class="field">Расположение названия<select data-field="title_position"><option value="top" ${c.title_position !== "bottom" ? "selected" : ""}>Сверху</option><option value="bottom" ${c.title_position === "bottom" ? "selected" : ""}>Снизу</option></select></label></div>
-        <label class="field ring-field" ${!isLeak && c.indicator_type === "graph" ? "hidden" : ""}>Диаметр круга (48–${circleMax} px)<output data-circle-output>${circleShown}</output><input data-field="circle_size" type="range" min="48" max="${circleMax}" step="1" value="${circleShown}"></label>
+        <label class="field ring-field">Диаметр круга (48–${circleMax} px)<output data-circle-output>${circleShown}</output><input data-field="circle_size" type="range" min="48" max="${circleMax}" step="1" value="${circleShown}"></label>
         <label class="field">Датчик батареи (необязательно)<input data-field="battery_entity" type="text" list="cf-battery-entities" value="${escapeHtml(c.battery_entity || "")}" placeholder="Автоматически"><datalist id="cf-battery-entities"></datalist></label>
         ${field("Датчик связи (необязательно)", "connection_entity", c.connection_entity, "text", 'list="cf-state-entities" placeholder="Автоматически"')}<datalist id="cf-state-entities"></datalist>
         <label class="check"><input type="checkbox" data-field="show_indicators" ${c.show_indicators !== false ? "checked" : ""}> Индикаторы</label>
         <label class="check"><input type="checkbox" data-field="show_updates" ${c.show_updates !== false ? "checked" : ""}> Показывать время обновления</label>
         <label class="check"><input type="checkbox" data-field="show_linear_indicator" ${c.show_linear_indicator !== false ? "checked" : ""}> Линейный индикатор</label>
         <div class="numeric-settings" ${isLeak ? "hidden" : ""}>
-        <label class="field">Вид показателя<select data-field="indicator_type"><option value="circle" ${c.indicator_type !== "graph" ? "selected" : ""}>Круг</option><option value="graph" ${c.indicator_type === "graph" ? "selected" : ""}>График</option></select></label>
-        ${c.indicator_type === "graph" ? `<div class="grid">${field("Ширина графика (80–480 px)", "graph_width", c.graph_width ?? 220, "number", 'min="80" max="480" step="1"')}${field("Высота графика (50–280 px)", "graph_height", c.graph_height ?? 150, "number", 'min="50" max="280" step="1"')}</div><div class="grid"><label class="field">Фон графика<select data-field="graph_background"><option value="none" ${c.graph_background === "none" ? "selected" : ""}>Без узора</option><option value="grid" ${!c.graph_background || c.graph_background === "grid" ? "selected" : ""}>Мелкая сетка</option><option value="diamonds" ${c.graph_background === "diamonds" ? "selected" : ""}>Ромбики</option><option value="dots" ${c.graph_background === "dots" ? "selected" : ""}>Точки</option></select></label><label class="field">История<select data-field="graph_hours">${[1, 3, 6, 12, 24, 48].map((hours) => `<option value="${hours}" ${Number(c.graph_hours || 24) === hours ? "selected" : ""}>${hours} ч</option>`).join("")}</select></label></div><p class="help">График показывает историю выбранного датчика из Home Assistant. Линия меняет цвет на участках достигнутых порогов.</p>` : ""}
         <div class="grid">${field("Единица (авто из датчика)", "unit", c.unit)}${field("Метка", "label", c.label || "")}</div>
         <div class="grid">${field("Минимум", "min", c.min ?? 0, "number", 'step="any"')}${field("Максимум", "max", c.max ?? 100, "number", 'step="any"')}</div>
-        <div class="grid"><label class="field">Порог срабатывает<select data-field="direction"><option value="below" ${c.direction !== "above" ? "selected" : ""}>Ниже или равно</option><option value="above" ${c.direction === "above" ? "selected" : ""}>Выше или равно</option></select></label>${c.indicator_type === "graph" ? "" : `<label class="field">Стиль индикатора<select data-field="style"><option value="orbit" ${!c.style || c.style === "orbit" ? "selected" : ""}>Орбита</option><option value="ring" ${c.style === "ring" ? "selected" : ""}>Простое кольцо</option><option value="ticks" ${c.style === "ticks" ? "selected" : ""}>Штрихи</option><option value="dots" ${c.style === "dots" ? "selected" : ""}>Точки</option><option value="arc" ${c.style === "arc" ? "selected" : ""}>Дуга</option><option value="radar" ${c.style === "radar" ? "selected" : ""}>Радар</option><option value="halo" ${c.style === "halo" ? "selected" : ""}>Сияние</option><option value="turbine" ${c.style === "turbine" ? "selected" : ""}>Турбина</option><option value="concentric" ${c.style === "concentric" ? "selected" : ""}>Концентрические кольца</option><option value="spokes" ${c.style === "spokes" ? "selected" : ""}>Лучевой диск</option></select></label>`}</div>
+        <div class="grid"><label class="field">Порог срабатывает<select data-field="direction"><option value="below" ${c.direction !== "above" ? "selected" : ""}>Ниже или равно</option><option value="above" ${c.direction === "above" ? "selected" : ""}>Выше или равно</option></select></label><label class="field">Стиль индикатора<select data-field="style"><option value="orbit" ${!c.style || c.style === "orbit" ? "selected" : ""}>Орбита</option><option value="ring" ${c.style === "ring" ? "selected" : ""}>Простое кольцо</option><option value="ticks" ${c.style === "ticks" ? "selected" : ""}>Штрихи</option><option value="dots" ${c.style === "dots" ? "selected" : ""}>Точки</option><option value="arc" ${c.style === "arc" ? "selected" : ""}>Дуга</option><option value="radar" ${c.style === "radar" ? "selected" : ""}>Радар</option><option value="halo" ${c.style === "halo" ? "selected" : ""}>Сияние</option><option value="turbine" ${c.style === "turbine" ? "selected" : ""}>Турбина</option><option value="concentric" ${c.style === "concentric" ? "selected" : ""}>Концентрические кольца</option><option value="spokes" ${c.style === "spokes" ? "selected" : ""}>Лучевой диск</option></select></label></div>
         ${field("Обычный цвет", "base_color", color(c.base_color), "color")}
-        ${c.indicator_type === "graph" ? "" : `<label class="field ring-field">Толщина заполнения круга (0–10)<output data-ring-output>${c.ring_thickness ?? 2}</output><input data-field="ring_thickness" type="range" min="0" max="10" step="1" value="${escapeHtml(c.ring_thickness ?? 2)}"></label>`}
+        <label class="field ring-field">Толщина заполнения круга (0–10)<output data-ring-output>${c.ring_thickness ?? 2}</output><input data-field="ring_thickness" type="range" min="0" max="10" step="1" value="${escapeHtml(c.ring_thickness ?? 2)}"></label>
         <p class="heading">Пороги</p><p class="help">Цвет и сообщение меняются при достижении порога. Самый строгий достигнутый порог имеет приоритет.</p>
         ${(c.thresholds || []).map((threshold, index) => `<div class="threshold" data-index="${index}"><div class="threshold-head">Порог ${index + 1}<button type="button" data-action="remove">Удалить</button></div><div class="grid">${field("Значение", "value", threshold.value, "number", 'step="any"')}${field("Цвет", "color", color(threshold.color, "#ffad43"), "color")}</div>${field("Сообщение внутри карточки", "message", threshold.message, "text", 'maxlength="120"')}<label class="check"><input type="checkbox" data-field="alert" ${threshold.alert ? "checked" : ""}> Мигающее предупреждение</label><label class="check"><input type="checkbox" data-field="blink_value" ${threshold.blink_value ? "checked" : ""}> Мигать значению внутри круга</label><label class="check"><input type="checkbox" data-field="sound_enabled" ${threshold.sound_enabled ? "checked" : ""}> Звуковое оповещение</label><div class="sound-choice"><label class="field">Звук<select data-field="sound">${Object.entries(SOUNDS).map(([key, preset]) => `<option value="${key}" ${(threshold.sound || "soft_chime") === key ? "selected" : ""}>${preset.label}</option>`).join("")}</select></label><button type="button" data-action="preview-sound" aria-label="Прослушать выбранный звук">▶ Прослушать</button></div>${renderSoundRepeats("sound_repeats", threshold.sound_repeats)}</div>`).join("")}
         <button type="button" class="add" data-action="add">+ Добавить порог</button><p class="note">Состояние датчика обновляется автоматически из Home Assistant.</p>
@@ -918,15 +811,12 @@
       const row = target.closest("[data-index]");
       let value = target.type === "checkbox" ? target.checked : ["number", "range"].includes(target.type) ? (target.value === "" ? "" : Number(target.value)) : target.value;
       if (key === "circle_size") value = clamp(numberOr(value, 188), 48, circleLimit(this._config));
-      if (key === "graph_width") value = clamp(numberOr(value, 220), 80, 480);
-      if (key === "graph_height") value = clamp(numberOr(value, 150), 50, 280);
       if (row) this._config.thresholds[Number(row.dataset.index)][key] = value;
       else this._config[key] = value;
       if (key === "mode") {
         this._config.entity = Object.keys(this._hass?.states || {}).find(value === "leak" ? isLeakEntity : isNumericEntity) || this._config.entity;
         this._render();
       }
-      if (key === "indicator_type") this._render();
       if (["entity", "state_entity", "battery_entity", "leak_invert"].includes(key)) this._renderStateInfo();
       this._emit();
     }
