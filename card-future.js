@@ -512,6 +512,35 @@
     ha-card[data-small-title][data-grid-rows="2"][data-layout="compact"]{--circle-width-cap:48px;padding:5px 8px 4px}
     ha-card[data-small-title][data-grid-rows="2"][data-layout="compact"] .gauge{width:48px}
     ha-card[data-small-title][data-grid-rows="2"][data-layout="compact"] .main{gap:2px}
+    ha-card.graph-card[data-fixed-rows]{display:flex;flex-direction:column;justify-content:flex-start}
+    ha-card.graph-card[data-fixed-rows] .title{flex:none}
+    ha-card.graph-card[data-fixed-rows] .main{display:flex;flex:1;min-height:0;align-items:stretch;gap:10px}
+    ha-card.graph-card[data-fixed-rows] .history-graph{flex:1 1 var(--graph-width);align-self:stretch;width:auto;height:100%;min-width:0;min-height:0;max-height:none}
+    ha-card.graph-card[data-fixed-rows] .detail{flex:0 0 152px;align-self:stretch;justify-content:flex-start;min-width:0;overflow:hidden;padding:0}
+    ha-card.graph-card[data-fixed-rows] .detail-head{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:6px;min-width:0}
+    ha-card.graph-card[data-fixed-rows] .detail-head>strong{display:block;margin:0;max-width:100%;font-size:clamp(18px,3.5cqi,30px);line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    ha-card.graph-card[data-fixed-rows] .bar{width:100%;margin-top:9px}
+    ha-card.graph-card[data-fixed-rows] .status-block{min-height:0;margin-top:12px;padding:6px 3px;overflow:hidden}
+    ha-card.graph-card[data-fixed-rows] .message{margin-top:6px}
+    ha-card.graph-card[data-fixed-rows] .bottom{flex:none;margin-top:6px}
+    ha-card.graph-card[data-fixed-rows] .packet-age{flex:none;height:18px;margin-top:2px;font-size:13px;line-height:18px}
+    ha-card.graph-card[data-grid-rows="2"] .main,ha-card.graph-card[data-layout="compact"] .main,ha-card.graph-card[data-layout="summary"] .main{flex-direction:column;align-items:stretch;gap:3px}
+    ha-card.graph-card[data-grid-rows="2"] .history-graph,ha-card.graph-card[data-layout="compact"] .history-graph,ha-card.graph-card[data-layout="summary"] .history-graph{flex:1 1 auto;align-self:stretch;width:100%;height:auto;min-height:30px}
+    ha-card.graph-card[data-grid-rows="2"] .detail,ha-card.graph-card[data-layout="compact"] .detail,ha-card.graph-card[data-layout="summary"] .detail{display:flex;flex:0 0 auto;align-self:stretch;overflow:visible}
+    ha-card.graph-card[data-grid-rows="2"] .detail-head,ha-card.graph-card[data-layout="compact"] .detail-head,ha-card.graph-card[data-layout="summary"] .detail-head{display:flex;flex-direction:row;justify-content:center;align-items:center;width:100%;gap:0}
+    ha-card.graph-card:is([data-layout="compact"],[data-layout="summary"],[data-layout="scale"]) .detail-head>strong{display:none}
+    ha-card.graph-card[data-grid-rows="2"] .detail-head>strong{display:none}
+    ha-card.graph-card[data-layout="compact"] .detail-head .telemetry,ha-card.graph-card[data-layout="summary"] .detail-head .telemetry{align-self:center}
+    ha-card.graph-card[data-layout="compact"] .telemetry{gap:2px;justify-content:center}
+    ha-card.graph-card[data-layout="compact"] .network svg,ha-card.graph-card[data-layout="compact"] .sensor-health svg{width:14px;height:14px}
+    ha-card.graph-card[data-layout="compact"] .telemetry .battery{min-width:26px;height:13px;padding:0 2px;font-size:7px}
+    ha-card.graph-card[data-layout="compact"] .telemetry .battery:after{height:5px}
+    ha-card.graph-card[data-layout="compact"] .telemetry .sound-button{width:18px;height:18px}
+    ha-card.graph-card[data-layout="compact"] .telemetry .sound-button svg{width:13px;height:13px}
+    ha-card.graph-card[data-layout="scale"] .detail{flex-basis:148px}
+    ha-card.graph-card[data-layout="scale"] .detail-head{flex-direction:column;align-items:stretch}
+    ha-card.graph-card[data-layout="scale"] .bar{width:100%}
+    @container(max-width:420px){ha-card.graph-card[data-layout="full"][data-fixed-rows] .main{flex-direction:column;gap:5px}ha-card.graph-card[data-layout="full"][data-fixed-rows] .detail{flex:0 0 auto;max-height:100px}ha-card.graph-card[data-layout="full"][data-fixed-rows] .history-graph{flex:1 1 auto;width:100%;height:auto;min-height:40px}}
     @media(prefers-reduced-motion:reduce){.sensor-health.danger{animation:none}}
   `;
 
@@ -774,7 +803,7 @@
       const statusBlock = status || message || unavailableMessage ? `<div class="status-block">${status ? `<span class="status"><i></i>${status}</span>` : ""}${message ? `<div class="message ${alert ? "alert-message" : ""}" ${alert ? 'role="alert"' : ""}>${escapeHtml(message)}</div>` : ""}${unavailableMessage}</div>` : "";
       const linearIndicator = config.show_linear_indicator ? `<span class="bar"><i></i></span><span class="range">${config.min} — ${config.max} ${escapeHtml(unit)}</span>` : "";
       const packetAge = config.show_updates ? '<small class="packet-age"></small>' : "";
-      this.shadowRoot.innerHTML = `<style>${CARD_CSS}</style><ha-card ${layoutAttributes(config)}${smallTitleAttribute(config)}${config.title_size !== null ? " data-custom-title-size" : ""} class="${alert ? "alert " : ""}${canOpen ? "clickable " : ""}${config.ring_thickness === 0 ? "ring-zero " : ""}${bottomTitle ? "title-at-bottom" : ""}" style="${circleStyle(config)}--accent:${reading.color};--title-color:${config.title_color || "#e8f7fc"};${config.title_size !== null ? `--title-size:${config.title_size}px;` : ""}--progress:${reading.percent}%;--arc-progress:${reading.percent * 2.7}deg;--ring-inner:${72 - config.ring_thickness * 2}%;--ring-inner-solid:${73 - config.ring_thickness * 2}%" ${canOpen ? 'tabindex="0" role="button"' : ""} aria-label="${escapeHtml(name)}: ${escapeHtml(displayValue)} ${escapeHtml(unit)}. ${status || "Данные получены"}">
+      this.shadowRoot.innerHTML = `<style>${CARD_CSS}</style><ha-card ${layoutAttributes(config)}${smallTitleAttribute(config)}${config.title_size !== null ? " data-custom-title-size" : ""} class="${config.indicator_type === "graph" ? "graph-card " : ""}${alert ? "alert " : ""}${canOpen ? "clickable " : ""}${config.ring_thickness === 0 ? "ring-zero " : ""}${bottomTitle ? "title-at-bottom" : ""}" style="${circleStyle(config)}--accent:${reading.color};--title-color:${config.title_color || "#e8f7fc"};${config.title_size !== null ? `--title-size:${config.title_size}px;` : ""}--progress:${reading.percent}%;--arc-progress:${reading.percent * 2.7}deg;--ring-inner:${72 - config.ring_thickness * 2}%;--ring-inner-solid:${73 - config.ring_thickness * 2}%" ${canOpen ? 'tabindex="0" role="button"' : ""} aria-label="${escapeHtml(name)}: ${escapeHtml(displayValue)} ${escapeHtml(unit)}. ${status || "Данные получены"}">
         ${bottomTitle ? "" : title}
         <div class="main">${indicator}<div class="detail"><div class="detail-head">${this._telemetry(reading.available)}<strong>${escapeHtml(displayValue)}<small>${escapeHtml(unit)}</small></strong></div>${config.label && config.label !== "SENSOR / LIVE" ? `<span class="signal-label">${escapeHtml(config.label)}</span>` : ""}${linearIndicator}${statusBlock}</div></div><div class="bottom"></div>${packetAge}${bottomTitle ? title : ""}
       </ha-card>`;
